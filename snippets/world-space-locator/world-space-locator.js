@@ -1,5 +1,5 @@
 (() => {
-  const SNIPPET_NAME = "world-space-locator";
+  const DEFAULT_NAMES = ["locator", "world-space-locator"];
   const DEFAULT_POSITION = [0, 0, 3];
   const DEFAULT_ROTATION = [0, 0, 0];
   const FALLBACK_SCRIPT_URL =
@@ -21,38 +21,59 @@
     return new BS.Vector3(fallback[0], fallback[1], fallback[2]);
   }
 
+  const handler = {
+    async mount(el, ctx) {
+      const position = parseVec3(el.getAttribute("position"), DEFAULT_POSITION);
+      const rotation = parseVec3(el.getAttribute("rotation"), DEFAULT_ROTATION);
+
+      await ctx.root.SetTransform({
+        localPosition: position,
+        localEulerAngles: rotation,
+      });
+
+      await ctx.root.AddComponent(
+        new BS.AssetBundle(
+          windowsBundleUrl, // Windows (PCVR / Desktop)
+          "",               // macOS
+          "",               // Linux
+          androidBundleUrl, // Android / Quest
+          "",               // iOS
+          "",               // visionOS
+          false,            // isScene
+          false             // legacyShaderFix
+        )
+      );
+
+      await ctx.root.AddComponent(new BS.KitItem("*"));
+    },
+  };
+
+  function collectSnippetNames() {
+    const names = new Set(DEFAULT_NAMES);
+    const normalizedSelf = new URL(scriptSrc, document.baseURI).href;
+    document.querySelectorAll("bs-snippet[script]").forEach((el) => {
+      try {
+        const elScript = new URL(el.getAttribute("script"), document.baseURI).href;
+        const elName = (el.getAttribute("name") || "").trim();
+        if (elName && elScript === normalizedSelf) {
+          names.add(elName);
+        }
+      } catch (_) {}
+    });
+    return names;
+  }
+
   function register() {
     if (!window.BS || !BS.snippets || typeof BS.snippets.register !== "function") {
-      console.error(`[${SNIPPET_NAME}] BS.snippets.register is not available.`);
+      console.error("[world-space-locator] BS.snippets.register is not available.");
       return;
     }
 
-    BS.snippets.register(SNIPPET_NAME, {
-      async mount(el, ctx) {
-        const position = parseVec3(el.getAttribute("position"), DEFAULT_POSITION);
-        const rotation = parseVec3(el.getAttribute("rotation"), DEFAULT_ROTATION);
-
-        await ctx.root.SetTransform({
-          localPosition: position,
-          localEulerAngles: rotation,
-        });
-
-        await ctx.root.AddComponent(
-          new BS.AssetBundle(
-            windowsBundleUrl, // Windows (PCVR / Desktop)
-            "",               // macOS
-            "",               // Linux
-            androidBundleUrl, // Android / Quest
-            "",               // iOS
-            "",               // visionOS
-            false,            // isScene
-            false             // legacyShaderFix
-          )
-        );
-
-        await ctx.root.AddComponent(new BS.KitItem("*"));
-      },
-    });
+    for (const name of collectSnippetNames()) {
+      if (!BS.snippets.isRegistered || !BS.snippets.isRegistered(name)) {
+        BS.snippets.register(name, handler);
+      }
+    }
   }
 
   if (window.BS && BS.snippets) {
