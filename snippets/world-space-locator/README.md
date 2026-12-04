@@ -21,7 +21,7 @@ Add the following inside `<body>` (between `<!-- snippet section -->` and `<!-- 
   position="0 0 3"
   rotation="0 0 0">
   <bs-gizmo type="position" attribute="position" />
-  <bs-gizmo type="box" attribute="position" size="0.8 1.6 0.8" />
+  <bs-gizmo type="plane" attribute="position" size="0.8 0.8" rotation="90 0 0" />
 </bs-snippet>
 ```
 
