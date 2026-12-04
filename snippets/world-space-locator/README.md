@@ -16,7 +16,7 @@ Add the following inside `<body>` (between `<!-- snippet section -->` and `<!-- 
 ```html
 <bs-snippet name="world-space-locator" title="World Space Locator"
   description="Spawnable 3D world-space coordinate and rotation locator gizmo pedestal with live telemetry, axis-locked drag handles, and delete-all."
-  script="https://vanquish3r.github.io/vanquish3r-altspace/snippets/world-space-locator/world-space-locator.js"
+  script="https://vanquish3r.github.io/altspace/snippets/world-space-locator/world-space-locator.js"
   single="true"
   position="0 0 3"
   rotation="0 0 0">

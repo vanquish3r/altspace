@@ -3,7 +3,7 @@
   const DEFAULT_POSITION = [0, 0, 3];
   const DEFAULT_ROTATION = [0, 0, 0];
   const FALLBACK_SCRIPT_URL =
-    "https://vanquish3r.github.io/vanquish3r-altspace/snippets/world-space-locator/world-space-locator.js";
+    "https://vanquish3r.github.io/altspace/snippets/world-space-locator/world-space-locator.js";
 
   const scriptSrc =
     (document.currentScript && document.currentScript.src) || FALLBACK_SCRIPT_URL;
