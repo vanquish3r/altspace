@@ -300,7 +300,51 @@
         const o = this.objs[n];
         if (!o || this.hooked.has(n)) continue;
         const fn = this.clickAction(n);
-        if (fn) { o.On("click", fn); this.hooked.add(n); }
+        if (fn) { o.On("click", fn); this.hooked.add(n); this.addHit(n, o, fn); }
+      }
+    }
+    // The app's laser tries UI panels before 3D colliders, so a 3D button in front of the admin panel (or any UI)
+    // loses the click to what is behind it. Each pop-up button therefore also gets an invisible UI Toolkit button of
+    // its own size, just in front of its face: that is what the laser presses, the 3D mesh is only the look.
+    hitSize(name) {
+      if (name === "EVS_Btn_Yes" || name === "EVS_Btn_No") return [232, 150];
+      if (name === "EVS_Btn_Skip") return [120, 36];
+      if (name === "EVS_Btn_Close") return [40, 30];
+      if (name.startsWith("EVS_Btn_C2_")) return [480, 88];
+      if (name.startsWith("EVS_Btn_C4_")) return [480, 42];
+      if (name.startsWith("EVS_Btn_C6_")) return [232, 56];
+      return null;
+    }
+    async addHit(name, obj, fn) {
+      const s = this.hitSize(name);
+      if (!s || !BS.UIPanel || !BS.UIButton) return;
+      const depth = name === "EVS_Btn_Skip" || name === "EVS_Btn_Close" ? 8 : 10;
+      try {
+        // 1 UI pixel = 1 button unit: the panel is s px at 100 px per metre, scaled by 100
+        const go = new BS.GameObject({ name: name + "_Hit", parent: obj, localPosition: new BS.Vector3(0, 0, -(depth / 2 + 1.2)), localScale: new BS.Vector3(100, 100, 100) });
+        await go.Async();
+        (this.hits = this.hits || {})[name] = go;
+        const panel = await go.AddComponent(new BS.UIPanel({ resolution: new BS.Vector2(s[0], s[1]), enableHaptics: true }));
+        try { panel.SetBackgroundColor(new BS.Vector4(0, 0, 0, 0)); } catch (_) {}
+        const b = new BS.UIButton(panel, null);
+        b.text = "";
+        b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px" });
+        b.OnClick(() => { try { fn(); } catch (e) { console.error(LOG, e); } });
+      } catch (e) { console.warn(LOG, "hit panel " + name, e); }
+      this.hitsOn(this.hitState || null);
+    }
+    // the invisible UI buttons are on only while their 3D button shows: a hidden one would still catch the laser
+    hitsOn(st) {
+      this.hitState = st;
+      for (const [n, go] of Object.entries(this.hits || {})) {
+        let on = false;
+        if (st) {
+          if (n === "EVS_Btn_Yes" || n === "EVS_Btn_No") on = st.page === "vote" && st.yn;
+          else if (n === "EVS_Btn_Skip") on = st.page === "vote" && st.admin;
+          else if (n === "EVS_Btn_Close") on = st.page === "res";
+          else on = st.page === "vote" && !st.yn;
+        }
+        this.setActive(go, on);
       }
     }
     async refindButtons() {
@@ -526,7 +570,7 @@
       const theme = THEMES.find((t) => t.id === s.theme) || THEMES[0];
       this.vs("evs.accent", theme.hex);
       const visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
-      if (!visible) { this.vs("evs.show", false); return; }
+      if (!visible) { this.vs("evs.show", false); this.hitsOn(null); return; }
       const t = this.pollTiming(p);
       const r = this.results(p);
       const mine = this.myVote(p);
@@ -584,6 +628,7 @@
       this.vs("evs.pg.wait", page === "wait");
       this.vs("evs.pg.res", page === "res");
       this.vs("evs.show", true);
+      this.hitsOn({ page, yn, admin: this.amAdmin });
       this.refindButtons();
     }
 
