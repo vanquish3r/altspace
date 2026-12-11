@@ -274,7 +274,7 @@
     }
 
     async findKit() {
-      const names = ["EVS_Btn_Yes", "EVS_Btn_No", "EVS_Btn_Skip", "EVS_Btn_Close", "EVS_AdminMount", "EVS_AdminStand"];
+      const names = ["EVS_Btn_Yes", "EVS_Btn_No", "EVS_Btn_Skip", "EVS_Btn_Close", "EVS_Btn_HitRoot", "EVS_AdminMount", "EVS_AdminStand"];
       for (const g of [2, 4, 6]) for (let i = 0; i < g; i++) names.push("EVS_Btn_C" + g + "_" + i);
       for (let tries = 0; tries < 180; tries++) {
         try { await this.scene.WaitForUnityLoaded(); } catch (_) {}
@@ -307,52 +307,77 @@
       for (const n of this.buttonNames || []) {
         const o = this.objs[n];
         if (!o || this.hooked.has(n)) continue;
-        const fn = this.clickAction(n);
-        if (fn) { o.On("click", fn); this.hooked.add(n); this.addHit(n, o, fn); }
+        if (n === "EVS_Btn_HitRoot") { this.hooked.add(n); this.makeHitPanel(o); }
       }
     }
-    // The app's laser tries UI panels before 3D colliders, so a 3D button in front of the admin panel (or any UI)
-    // loses the click to what is behind it. Each pop-up button therefore also gets an invisible UI Toolkit button of
-    // its own size, just in front of its face: that is what the laser presses, the 3D mesh is only the look.
-    hitSize(name) {
-      if (name === "EVS_Btn_Yes" || name === "EVS_Btn_No") return [232, 150];
-      if (name === "EVS_Btn_Skip") return [120, 36];
-      if (name === "EVS_Btn_Close") return [40, 30];
-      if (name.startsWith("EVS_Btn_C2_")) return [480, 76];
-      if (name.startsWith("EVS_Btn_C4_")) return [480, 40];
-      if (name.startsWith("EVS_Btn_C6_")) return [232, 52];
-      return null;
+    // The pop-up's buttons are only the look: what the pointer presses is ONE invisible UI Toolkit panel the size of
+    // the pop-up, just in front of the buttons, with a transparent button over each 3D one. Why:
+    // - the app's laser tries UI panels before 3D colliders, so a 3D button in front of other UI lost its clicks;
+    // - one panel per button didn't work on a flat screen (the pointer stayed on the first panel it touched, so the
+    //   other answers lit up with it and couldn't be clicked), and the 3D colliders fought the panels for the hover.
+    // The 3D buttons have no colliders any more; their hover look and click sound come from this panel.
+    // Rects in pop-up units (centre origin, y up), the same numbers EVSBuilder uses.
+    hitRects() {
+      const r = { EVS_Btn_Yes: [-122, -40, 232, 150], EVS_Btn_No: [122, -40, 232, 150], EVS_Btn_Skip: [180, -164, 120, 36], EVS_Btn_Close: [226, 167, 40, 30] };
+      for (let i = 0; i < 2; i++) r["EVS_Btn_C2_" + i] = [0, 2 - 88 * i, 480, 76];
+      for (let i = 0; i < 4; i++) r["EVS_Btn_C4_" + i] = [0, 24 - 46 * i, 480, 40];
+      for (let i = 0; i < 6; i++) r["EVS_Btn_C6_" + i] = [i % 2 === 0 ? -122 : 122, 20 - 60 * Math.floor(i / 2), 232, 52];
+      return r;
     }
-    async addHit(name, obj, fn) {
-      const s = this.hitSize(name);
-      if (!s || !BS.UIPanel) return;
-      const depth = name === "EVS_Btn_Skip" || name === "EVS_Btn_Close" ? 8 : 10;
+    async makeHitPanel(root) {
+      if (!BS.UIPanel || this.hitPanel) return;
+      this.hitRoot = root;
       try {
-        // 1 UI pixel = 1 button unit: the panel is s px at 100 px per metre, scaled by 100
-        const go = new BS.GameObject({ name: name + "_Hit", parent: obj, localPosition: new BS.Vector3(0, 0, -(depth / 2 + 1.2)), localScale: new BS.Vector3(100, 100, 100) });
-        await go.Async();
-        (this.hits = this.hits || {})[name] = go;
-        const panel = await go.AddComponent(new BS.UIPanel({ resolution: new BS.Vector2(s[0], s[1]), enableHaptics: true }));
+        // 1 UI pixel = 1 pop-up unit: 520 x 380 px at 100 px per metre, on an object scaled by 100
+        const panel = await root.AddComponent(new BS.UIPanel({ resolution: new BS.Vector2(520, 380), enableHaptics: true }));
+        this.hitPanel = panel;
         try { panel.SetBackgroundColor(new BS.Vector4(0, 0, 0, 0)); } catch (_) {}
-        const b = new BS.UIKitButton(panel, null);
-        b.text = ""; b.variant = "ghost"; b.size = "sm";
-        b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px", minWidth: "0px", minHeight: "0px" });
-        b.OnClick(() => { try { fn(); } catch (e) { console.error(LOG, e); } });
-      } catch (e) { console.warn(LOG, "hit panel " + name, e); }
+        this.hitBtns = {};
+        for (const [name, [x, y, w, h]] of Object.entries(this.hitRects())) {
+          const fn = this.clickAction(name);
+          if (!fn) continue;
+          const b = new BS.UIKitButton(panel, null);
+          b.text = ""; b.variant = "ghost"; b.size = "sm";
+          b.SetStyles({ position: "absolute", left: (x - w / 2 + 260) + "px", top: (190 - (y + h / 2)) + "px", width: w + "px", height: h + "px",
+            backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px",
+            marginLeft: "0px", marginTop: "0px", marginRight: "0px", marginBottom: "0px", paddingLeft: "0px", paddingTop: "0px", paddingRight: "0px", paddingBottom: "0px",
+            minWidth: "0px", minHeight: "0px", display: "none" });
+          b.OnClick(() => {
+            this.vs("evs.tap", String(++this.taps));
+            try { fn(); } catch (e) { console.error(LOG, e); }
+          });
+          try {
+            b.OnMouseEnter(() => this.hover(name, true));
+            b.OnMouseLeave(() => this.hover(name, false));
+          } catch (_) {}
+          this.hitBtns[name] = { b, on: null };
+        }
+      } catch (e) { console.warn(LOG, "hit panel", e); }
       this.hitsOn(this.hitState || null);
     }
-    // the invisible UI buttons are on only while their 3D button shows: a hidden one would still catch the laser
+    hover(name, on) {
+      if (on) { if (this.hovered && this.hovered !== name) this.vs("evs.hv." + this.hovered, false); this.hovered = name; }
+      else if (this.hovered === name) this.hovered = null;
+      this.vs("evs.hv." + name, on);
+    }
+    // only the buttons that show are live: a hidden one would still catch the pointer
     hitsOn(st) {
       this.hitState = st;
-      for (const [n, go] of Object.entries(this.hits || {})) {
+      this.taps = this.taps || 0;
+      if (this.hitRoot) this.setActive(this.hitRoot, !!st);
+      const g = st && !st.yn ? (st.n <= 2 ? 2 : st.n <= 4 ? 4 : 6) : 0;
+      for (const [n, rec] of Object.entries(this.hitBtns || {})) {
         let on = false;
         if (st) {
           if (n === "EVS_Btn_Yes" || n === "EVS_Btn_No") on = st.page === "vote" && st.yn;
           else if (n === "EVS_Btn_Skip") on = st.page === "vote" && st.admin;
           else if (n === "EVS_Btn_Close") on = st.page === "res";
-          else on = st.page === "vote" && !st.yn;
+          else { const m = /^EVS_Btn_C(\d)_(\d)$/.exec(n); on = st.page === "vote" && !st.yn && m && +m[1] === g && +m[2] < st.n; }
         }
-        this.setActive(go, on);
+        if (rec.on === on) continue;
+        rec.on = on;
+        try { rec.b.SetStyles({ display: on ? "flex" : "none" }); } catch (_) {}
+        if (!on) this.hover(n, false);
       }
     }
     async refindButtons() {
@@ -637,7 +662,7 @@
       this.vs("evs.pg.wait", page === "wait");
       this.vs("evs.pg.res", page === "res");
       this.vs("evs.show", true);
-      this.hitsOn({ page, yn, admin: this.amAdmin });
+      this.hitsOn({ page, yn, admin: this.amAdmin, n: yn ? 2 : p.choices.length });
       this.refindButtons();
     }
 
