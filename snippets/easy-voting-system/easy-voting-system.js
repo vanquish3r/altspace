@@ -256,6 +256,7 @@
       sc.On("user-joined", () => this.queueRender());
       sc.On("user-left", (e) => this.onUserLeft(e && e.detail));
       setInterval(() => this.tick(), 200);
+      console.log(LOG, "build 2026-12-11c");
       await this.findKit();
       // give the room's state a moment to arrive before deciding the questions are missing
       for (let i = 0; i < 30 && !this.stateReady; i++) await sleep(100);
@@ -317,7 +318,7 @@
     }
     async addHit(name, obj, fn) {
       const s = this.hitSize(name);
-      if (!s || !BS.UIPanel || !BS.UIButton) return;
+      if (!s || !BS.UIPanel) return;
       const depth = name === "EVS_Btn_Skip" || name === "EVS_Btn_Close" ? 8 : 10;
       try {
         // 1 UI pixel = 1 button unit: the panel is s px at 100 px per metre, scaled by 100
@@ -326,9 +327,9 @@
         (this.hits = this.hits || {})[name] = go;
         const panel = await go.AddComponent(new BS.UIPanel({ resolution: new BS.Vector2(s[0], s[1]), enableHaptics: true }));
         try { panel.SetBackgroundColor(new BS.Vector4(0, 0, 0, 0)); } catch (_) {}
-        const b = new BS.UIButton(panel, null);
-        b.text = "";
-        b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px" });
+        const b = new BS.UIKitButton(panel, null);
+        b.text = ""; b.variant = "ghost"; b.size = "sm";
+        b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px", minWidth: "0px", minHeight: "0px" });
         b.OnClick(() => { console.log(LOG, "tap " + name); try { fn(); } catch (e) { console.error(LOG, e); } });
         console.log(LOG, "hit panel " + name);
       } catch (e) { console.warn(LOG, "hit panel " + name, e); }
