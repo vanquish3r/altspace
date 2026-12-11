@@ -45,8 +45,33 @@
       );
 
       await ctx.root.AddComponent(new BS.KitItem("*"));
+
+      listenForConsoleKey();
     },
   };
+
+  // [L] toggles the Locator Console (flat screen). The kit's graphs watch the WSL_ConsoleKeyToggle object:
+  // flipping it on or off toggles the console, so the page only has to flip it. Local to this player.
+  const CONSOLE_KEY = "WSL_ConsoleKeyToggle";
+  let keyListening = false;
+  function listenForConsoleKey() {
+    if (keyListening || !BS.Scene || !BS.KeyCode) return;
+    keyListening = true;
+    const scene = BS.Scene.GetInstance();
+    let marker = null;
+    let markerOn = true;
+    scene.On("key-press", async (e) => {
+      if (!e.detail || e.detail.key !== BS.KeyCode.L) return;
+      try {
+        if (!marker) marker = await scene.Find(CONSOLE_KEY);
+        if (!marker) return; // kit not loaded yet
+        markerOn = !markerOn;
+        marker.SetActive(markerOn);
+      } catch (err) {
+        console.warn("[world-space-locator] console key:", err);
+      }
+    });
+  }
 
   function collectSnippetNames() {
     const names = new Set(DEFAULT_NAMES);
