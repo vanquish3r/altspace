@@ -329,7 +329,8 @@
         const b = new BS.UIButton(panel, null);
         b.text = "";
         b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px" });
-        b.OnClick(() => { try { fn(); } catch (e) { console.error(LOG, e); } });
+        b.OnClick(() => { console.log(LOG, "tap " + name); try { fn(); } catch (e) { console.error(LOG, e); } });
+        console.log(LOG, "hit panel " + name);
       } catch (e) { console.warn(LOG, "hit panel " + name, e); }
       this.hitsOn(this.hitState || null);
     }
