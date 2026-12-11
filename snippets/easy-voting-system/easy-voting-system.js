@@ -228,8 +228,16 @@
 
     // ---------- writes
     async set(path, value) {
-      try { await this.scene.SpaceStateSet(path, value); }
-      catch (e) { console.warn(LOG, "write refused", path, e && (e.code || e.message)); this.toast("Couldn't save that change (" + ((e && e.code) || "error") + ")"); }
+      // right after joining the room isn't connected yet: wait for it (up to 20 s) instead of losing the write
+      for (let tries = 0; ; tries++) {
+        try { await this.scene.SpaceStateSet(path, value); return; }
+        catch (e) {
+          const code = e && (e.code || e.message);
+          if (code === "not_connected" && tries < 20) { await sleep(1000); continue; }
+          console.warn(LOG, "write refused", path, code); this.toast("Couldn't save that change (" + ((e && e.code) || "error") + ")");
+          return;
+        }
+      }
     }
     async del(path) {
       try { await this.scene.SpaceStateDelete(path); } catch (e) { console.warn(LOG, "delete refused", path, e && e.code); }
@@ -256,7 +264,6 @@
       sc.On("user-joined", () => this.queueRender());
       sc.On("user-left", (e) => this.onUserLeft(e && e.detail));
       setInterval(() => this.tick(), 200);
-      console.log(LOG, "build 2026-12-11c");
       await this.findKit();
       // give the room's state a moment to arrive before deciding the questions are missing
       for (let i = 0; i < 30 && !this.stateReady; i++) await sleep(100);
@@ -330,8 +337,7 @@
         const b = new BS.UIKitButton(panel, null);
         b.text = ""; b.variant = "ghost"; b.size = "sm";
         b.SetStyles({ width: s[0] + "px", height: s[1] + "px", backgroundColor: "rgba(0,0,0,0)", borderTopWidth: "0px", borderBottomWidth: "0px", borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginTop: "0px", paddingLeft: "0px", paddingTop: "0px", minWidth: "0px", minHeight: "0px" });
-        b.OnClick(() => { console.log(LOG, "tap " + name); try { fn(); } catch (e) { console.error(LOG, e); } });
-        console.log(LOG, "hit panel " + name);
+        b.OnClick(() => { try { fn(); } catch (e) { console.error(LOG, e); } });
       } catch (e) { console.warn(LOG, "hit panel " + name, e); }
       this.hitsOn(this.hitState || null);
     }
