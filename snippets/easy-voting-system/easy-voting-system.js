@@ -577,6 +577,7 @@
       const p = this.poll, s = this.settings;
       const theme = THEMES.find((t) => t.id === s.theme) || THEMES[0];
       this.vs("evs.accent", theme.hex);
+      this.vs("evs.park", !!this.amAdmin); // VR: an admin at the stand gets the pop-up beside the panel, not over it
       const visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
       if (!visible) { this.vs("evs.show", false); this.hitsOn(null); return; }
       const t = this.pollTiming(p);
