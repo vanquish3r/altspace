@@ -1,0 +1,1183 @@
+// Easy Voting System — AltspaceVR snippet (slug: vote)
+// by Vanquish3r · https://github.com/vanquish3r/altspace
+//
+// The page script is the brain: it keeps the questions, runs polls, counts votes, decides who is an admin and draws
+// the admin panel (UI Kit panel). The asset bundle holds the look: the pop-up vote HUD (YES/NO hologram buttons,
+// custom answers, animated result bars), the admin stand and the info page. The page drives the HUD with
+// scene.SendToVisualScripting(key, value); the HUD's graphs listen for those keys (EVS_PopupSinks).
+//
+// Shared state (space state, JSON values, prefix evs_):
+//   evs_q       questions list (JSON text)            evs_set   settings (JSON text)
+//   evs_poll    the poll being asked (JSON text)      evs_hist  past results (JSON text)
+//   evs_v.<poll>.<user>  one vote (JSON text)         evs_g.<user>  admin access granted by a space admin
+// Questions that must last longer than space state's 24 hours: the world owner's edits are saved to a world file
+// (evs_questions), and the snippet tag can carry them too (questions="..." or questions-url="...").
+(() => {
+  "use strict";
+
+  const DEFAULT_NAMES = ["vote", "easy-voting-system"];
+  const FALLBACK_SCRIPT_URL = "https://vanquish3r.github.io/altspace/snippets/easy-voting-system/easy-voting-system.js";
+  const scriptSrc = (document.currentScript && document.currentScript.src) || FALLBACK_SCRIPT_URL;
+  const baseUrl = new URL("./", scriptSrc).href;
+  const windowsBundleUrl = new URL("easy-voting-system-windows.bundle", baseUrl).href;
+  const androidBundleUrl = new URL("easy-voting-system-android.bundle", baseUrl).href;
+  const LOG = "[easy-voting-system]";
+
+  // ------------------------------------------------------------------------------------------------ constants
+  const DURATIONS = [
+    { s: 15, label: "15 s" }, { s: 30, label: "30 s" }, { s: 60, label: "1 min" },
+    { s: 120, label: "2 min" }, { s: 300, label: "5 min" }, { s: 0, label: "No limit" },
+  ];
+  const THEMES = [
+    { id: "cyan", name: "Cyan", hex: "#00D9FF" },
+    { id: "blue", name: "Blue", hex: "#4A8DFF" },
+    { id: "violet", name: "Violet", hex: "#A47CFF" },
+    { id: "pink", name: "Pink", hex: "#FF5FAE" },
+    { id: "orange", name: "Orange", hex: "#FF8C42" },
+    { id: "gold", name: "Gold", hex: "#FFC940" },
+    { id: "green", name: "Green", hex: "#3DEB86" },
+    { id: "silver", name: "Silver", hex: "#C9D6E8" },
+  ];
+  const MAX_CHOICES = 6;
+  const MAX_QUESTIONS = 100;
+  const WORLD_FILE = "evs_questions";
+  const SAMPLE_QUESTIONS = [
+    { text: "Are you having a good time?", choices: [] },
+    { text: "What should we do next?", choices: ["Explore", "Play a game", "Watch a show", "Hang out"] },
+  ];
+
+  // WSL palette (World Space Locator HUD)
+  const C = {
+    page: "rgba(6, 10, 20, 0.94)",
+    card: "rgb(15, 24, 44)",
+    row: "rgb(19, 29, 52)",
+    rowLive: "rgb(18, 44, 56)",
+    chip: "rgb(8, 14, 28)",
+    text: "rgb(232, 242, 255)",
+    muted: "rgb(140, 166, 200)",
+    faint: "rgb(96, 116, 146)",
+    danger: "rgb(255, 107, 122)",
+    good: "rgb(90, 235, 150)",
+  };
+
+  // ------------------------------------------------------------------------------------------------ guide (info page)
+  // The same text is on the guide wall: the Unity builder (EVSGuideWall) reads it from between these markers.
+  /*EVS-GUIDE-START*/
+  const GUIDE = [
+    { h: "WHAT IT'S FOR", b: "Ask everyone in the room a question and see the answer in seconds. A vote pops up in front of every player, they tap an answer, and the results grow as bars. YES / NO questions or up to 6 answers of your own." },
+    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it.\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. The vote fades in for everyone.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone. <b>CLOSE</b> fades the vote away.\n• Turn on <b>Auto result</b> to show the bars by themselves when the timer runs out." },
+    { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins can <b>SKIP</b> a vote on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• Votes are anonymous unless an admin turns on <b>Admins see who voted what</b>." },
+    { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• <b>CLEAR ALL</b> removes every question but the live one." },
+    { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
+    { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
+    { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html.\n• Extra settings: <b>questions</b>, <b>questions-url</b>, <b>theme</b> (cyan, blue, violet, pink, orange, gold, green, silver), <b>duration</b> (seconds, 0 for no limit) and <b>auto-result</b> (on / off)." },
+  ];
+  /*EVS-GUIDE-END*/
+
+  // ------------------------------------------------------------------------------------------------ small helpers
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const safeKey = (s) => String(s || "x").replace(/[^A-Za-z0-9_-]/g, (c) => "@" + c.charCodeAt(0).toString(16)).slice(0, 60);
+  const parseJson = (t, fb) => { try { return t == null || t === "" ? fb : (typeof t === "string" ? JSON.parse(t) : t); } catch (_) { return fb; } };
+  const fmtTime = (sec) => { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+  const durLabel = (s) => (DURATIONS.find((d) => d.s === s) || { label: s ? s + " s" : "No limit" }).label;
+  const cleanText = (t, max) => String(t == null ? "" : t).replace(/[\u0000-\u001f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max || 160);
+  // Text for TextMeshPro on the HUD: no JSON escapes (the graph only strips the quotes), no TMP tags from players.
+  const tmpSafe = (t) => "<noparse>" + String(t).replace(/\\/g, "/").replace(/"/g, "”").replace(/<\/?noparse>/gi, "") + "</noparse>";
+  const isOn = (v, fb) => { if (v == null || v === "") return fb; return !["off", "false", "0", "no"].includes(String(v).trim().toLowerCase()); };
+
+  function normQuestion(q) {
+    if (!q) return null;
+    const text = cleanText(q.text != null ? q.text : q.q, 140);
+    if (!text) return null;
+    let choices = Array.isArray(q.choices) ? q.choices : (Array.isArray(q.answers) ? q.answers : []);
+    choices = choices.map((c) => cleanText(c, 40)).filter(Boolean).slice(0, MAX_CHOICES);
+    if (choices.length === 1) choices = [];
+    return { id: q.id || newId("q"), text, choices };
+  }
+  const isYesNo = (q) => !q.choices || q.choices.length < 2;
+  const choicesOf = (q) => (isYesNo(q) ? ["YES", "NO"] : q.choices);
+
+  // Questions as text: one per line (or ";" between them), answers after "|" with "," between them.
+  //   Do you like pizza?; Best map? | Beach, Forest, City
+  // "\;" "\|" "\," keep those characters. JSON (an array of strings or {text, choices}) works too.
+  function splitEsc(s, sep) {
+    const out = []; let cur = "";
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "\\" && i + 1 < s.length && (s[i + 1] === ";" || s[i + 1] === "|" || s[i + 1] === ",")) {
+        // an escape for this split is resolved; others are kept for the next split
+        cur += sep.includes(s[i + 1]) ? s[i + 1] : ch + s[i + 1]; i++; continue;
+      }
+      if (sep.includes(ch)) { out.push(cur); cur = ""; continue; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out;
+  }
+  function parseQuestionText(raw) {
+    if (raw == null) return [];
+    const s = String(raw).trim();
+    if (!s) return [];
+    if (s[0] === "[" || s[0] === "{") {
+      const j = parseJson(s, null);
+      const arr = Array.isArray(j) ? j : (j && Array.isArray(j.questions) ? j.questions : null);
+      if (arr) return arr.map((x) => normQuestion(typeof x === "string" ? { text: x } : x)).filter(Boolean);
+    }
+    return splitEsc(s, ";\n\r").map((line) => {
+      const [q, a] = splitEsc(line, "|");
+      const unesc = (x) => String(x).replace(/\\([;|,])/g, "$1");
+      return normQuestion({ text: unesc(q), choices: a ? splitEsc(a, ",").map(unesc) : [] });
+    }).filter(Boolean);
+  }
+  function parseCsv(text) {
+    const rows = []; let row = [], cur = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+      else cur += ch;
+    }
+    row.push(cur); rows.push(row);
+    return rows;
+  }
+  function parseQuestionsUrlBody(text, contentType) {
+    const t = (text || "").trim();
+    if (!t) return [];
+    if (t[0] === "[" || t[0] === "{") return parseQuestionText(t);
+    const looksCsv = /csv/i.test(contentType || "") || /^[^\n|;]*,[^\n]*\n/.test(t);
+    if (looksCsv) {
+      const rows = parseCsv(t).filter((r) => r.some((c) => c.trim()));
+      if (rows.length && /^(question|questions|q)$/i.test((rows[0][0] || "").trim())) rows.shift(); // header row
+      return rows.map((r) => normQuestion({ text: r[0], choices: r.slice(1) })).filter(Boolean);
+    }
+    return parseQuestionText(t);
+  }
+  function exportQuestions(list) {
+    const esc = (s) => String(s).replace(/[;|,\\]/g, (c) => "\\" + c).replace(/"/g, "”");
+    return list.map((q) => esc(q.text) + (isYesNo(q) ? "" : " | " + q.choices.map(esc).join(", "))).join("; ");
+  }
+
+  // ------------------------------------------------------------------------------------------------ the app
+  class VotingApp {
+    constructor(el, root) {
+      this.el = el;
+      this.root = root;
+      this.scene = BS.Scene.GetInstance();
+      this.attr = (n) => (el && el.getAttribute ? el.getAttribute(n) : null);
+      this.sent = new Map();        // VS key -> last value sent (only changes are sent)
+      this.objs = {};               // kit objects found by name
+      this.local = { skipped: new Set(), dismissed: new Set(), voted: new Map(), pollSeenAt: new Map() };
+      this.ui = null;               // admin panel
+      this.renderQueued = false;
+      this.stateReady = false;
+      this.worldInfo = null;
+      this.saveTimer = null;
+      this.lastWorldSave = "";
+      this.adminTab = "questions";
+      this.pages = { questions: 0, access: 0, voters: 0, history: 0, info: 0 };
+      this.editing = null;          // question editor draft
+      this.modal = null;
+    }
+
+    // ---------- shared state readers
+    get pub() { return (this.scene.spaceStateJson && this.scene.spaceStateJson.public) || {}; }
+    get questions() { return parseJson(this.pub.evs_q, null) || this.fallbackQuestions || []; }
+    get settings() {
+      const s = parseJson(this.pub.evs_set, {}) || {};
+      return {
+        theme: THEMES.some((t) => t.id === s.theme) ? s.theme : this.defaults.theme,
+        dur: Number.isFinite(s.dur) ? s.dur : this.defaults.dur,
+        autoResult: typeof s.autoResult === "boolean" ? s.autoResult : this.defaults.autoResult,
+        autoEnd: typeof s.autoEnd === "boolean" ? s.autoEnd : true,
+        showChoices: typeof s.showChoices === "boolean" ? s.showChoices : false,
+      };
+    }
+    get poll() { return parseJson(this.pub.evs_poll, null); }
+    get history() { return parseJson(this.pub.evs_hist, []) || []; }
+    get grants() {
+      const g = {};
+      for (const [k, v] of Object.entries(this.pub)) {
+        if (!k.startsWith("evs_g.")) continue;
+        const o = parseJson(v, null);
+        if (o && o.u) g[o.u] = o.n || "";
+      }
+      return g;
+    }
+    votesFor(pollId) {
+      const out = [];
+      if (!pollId) return out;
+      const pre = "evs_v." + pollId + ".";
+      for (const [k, v] of Object.entries(this.pub)) {
+        if (!k.startsWith(pre)) continue;
+        const o = parseJson(v, null);
+        if (o && Number.isInteger(o.c)) out.push(o);
+      }
+      return out;
+    }
+    get users() { return Object.values(this.scene.users || {}).filter((u) => u && u.uid); }
+    get me() { return this.scene.localUser; }
+    isSpaceAdmin(u) { return !!(u && (u.isSpaceAdmin || this.debugAdmin)); }
+    isAdmin(u) { return !!(u && (this.isSpaceAdmin(u) || this.grants[u.uid] != null)); }
+    get amAdmin() { return this.isAdmin(this.me); }
+    get amSpaceAdmin() { return this.isSpaceAdmin(this.me); }
+
+    // ---------- writes
+    async set(path, value) {
+      try { await this.scene.SpaceStateSet(path, value); }
+      catch (e) { console.warn(LOG, "write refused", path, e && (e.code || e.message)); this.toast("Couldn't save that change (" + ((e && e.code) || "error") + ")"); }
+    }
+    async del(path) {
+      try { await this.scene.SpaceStateDelete(path); } catch (e) { console.warn(LOG, "delete refused", path, e && e.code); }
+    }
+    setQuestions(list) { list = list.slice(0, MAX_QUESTIONS); this.fallbackQuestions = list; this.set("evs_q", JSON.stringify(list)); this.queueWorldSave(); }
+    setSettings(patch) { this.set("evs_set", JSON.stringify(Object.assign({}, this.settings, patch))); this.queueWorldSave(); }
+    toast(msg) { try { if (this.scene.ShowToast) this.scene.ShowToast(msg, { timeout: 3 }); } catch (_) {} console.log(LOG, msg); }
+
+    // ---------- start
+    async start() {
+      const theme = (this.attr("theme") || "").trim().toLowerCase();
+      const dur = parseInt(this.attr("duration"), 10);
+      this.defaults = {
+        theme: THEMES.some((t) => t.id === theme) ? theme : "cyan",
+        dur: Number.isFinite(dur) && dur >= 0 ? dur : 60,
+        autoResult: isOn(this.attr("auto-result"), false),
+      };
+      this.debugAdmin = !!window.EVS_DEV_ALL_ADMINS;
+      const sc = this.scene;
+      sc.On("space-state", (e) => {
+        if (e && e.detail && e.detail.full) this.stateReady = true;
+        this.queueRender();
+      });
+      sc.On("user-joined", () => this.queueRender());
+      sc.On("user-left", (e) => this.onUserLeft(e && e.detail));
+      setInterval(() => this.tick(), 200);
+      await this.findKit();
+      // give the room's state a moment to arrive before deciding the questions are missing
+      for (let i = 0; i < 30 && !this.stateReady; i++) await sleep(100);
+      this.stateReady = true;
+      try { this.worldInfo = BS.PersistFileBridge ? await BS.PersistFileBridge.info(sc) : null; } catch (_) { this.worldInfo = null; }
+      await this.ensureQuestions(false);
+      this.queueRender();
+    }
+
+    async findKit() {
+      const names = ["EVS_Btn_Yes", "EVS_Btn_No", "EVS_Btn_Skip", "EVS_Btn_Close", "EVS_AdminMount", "EVS_AdminStand"];
+      for (const g of [2, 4, 6]) for (let i = 0; i < g; i++) names.push("EVS_Btn_C" + g + "_" + i);
+      for (let tries = 0; tries < 180; tries++) {
+        try { await this.scene.WaitForUnityLoaded(); } catch (_) {}
+        const mount = await this.scene.Find("EVS_AdminMount").catch(() => null);
+        if (mount) break;
+        await sleep(1000);
+      }
+      for (const n of names) {
+        try { const o = await this.scene.Find(n); if (o) this.objs[n] = o; } catch (_) {}
+      }
+      this.buttonNames = names.filter((n) => n.startsWith("EVS_Btn_"));
+      this.hookButtons();
+      if (!this.objs.EVS_AdminMount) console.warn(LOG, "kit not found: the admin panel and pop-up won't work");
+      await sleep(500); // the HUD graphs are listening once the kit has started
+      this.sent.clear();
+    }
+
+    // The pop-up's buttons sit on pages that are switched off until a vote shows them, and the page may not see an
+    // object that has never been on: any button not found yet is looked for again while the pop-up is up.
+    clickAction(name) {
+      if (name === "EVS_Btn_Yes") return () => this.vote(0);
+      if (name === "EVS_Btn_No") return () => this.vote(1);
+      if (name === "EVS_Btn_Skip") return () => this.skip();
+      if (name === "EVS_Btn_Close") return () => { const p = this.poll; if (p) this.local.dismissed.add(p.id); this.queueRender(); };
+      const m = /^EVS_Btn_C\d_(\d)$/.exec(name);
+      return m ? () => this.vote(parseInt(m[1], 10)) : null;
+    }
+    hookButtons() {
+      this.hooked = this.hooked || new Set();
+      for (const n of this.buttonNames || []) {
+        const o = this.objs[n];
+        if (!o || this.hooked.has(n)) continue;
+        const fn = this.clickAction(n);
+        if (fn) { o.On("click", fn); this.hooked.add(n); }
+      }
+    }
+    async refindButtons() {
+      if (this.refinding || !this.buttonNames || Date.now() - (this.lastRefind || 0) < 1000) return;
+      if (this.buttonNames.every((n) => this.objs[n])) return;
+      this.refinding = true; this.lastRefind = Date.now();
+      try {
+        for (const n of this.buttonNames) {
+          if (this.objs[n]) continue;
+          try { const o = await this.scene.Find(n); if (o) this.objs[n] = o; } catch (_) {}
+        }
+        this.hookButtons();
+      } finally { this.refinding = false; }
+    }
+
+    // Questions come from (first that has any): the room's state, the world file, questions-url, questions="", samples.
+    async ensureQuestions(force) {
+      if (!force && parseJson(this.pub.evs_q, null)) return;
+      let list = [], from = "";
+      if (!force) {
+        const saved = await this.loadWorldFile();
+        if (saved && Array.isArray(saved.questions) && saved.questions.length) {
+          list = saved.questions.map(normQuestion).filter(Boolean); from = "world file";
+          if (saved.settings && !this.pub.evs_set && this.amAdmin) this.set("evs_set", JSON.stringify(saved.settings));
+        }
+      }
+      const url = (this.attr("questions-url") || "").trim();
+      if (!list.length && url) {
+        try {
+          const r = await fetch(url, { cache: "no-store" });
+          if (r.ok) { list = parseQuestionsUrlBody(await r.text(), r.headers.get("content-type")); from = "questions-url"; }
+          else console.warn(LOG, "questions-url answered", r.status);
+        } catch (e) { console.warn(LOG, "questions-url failed", e); }
+      }
+      if (!list.length) { list = parseQuestionText(this.attr("questions")); if (list.length) from = "questions attribute"; }
+      if (!list.length && !force) { list = SAMPLE_QUESTIONS.map(normQuestion); from = "samples"; }
+      if (force && !list.length) { this.toast("The snippet tag has no questions or questions-url"); return; }
+      this.fallbackQuestions = list;
+      if (this.amAdmin && (force || !parseJson(this.pub.evs_q, null))) {
+        if (force) { const live = this.liveQuestionId(); const keep = this.questions.find((q) => q.id === live); if (keep && !list.some((q) => q.text === keep.text)) list.unshift(keep); }
+        this.set("evs_q", JSON.stringify(list.slice(0, MAX_QUESTIONS)));
+        if (force) this.toast("Loaded " + list.length + " questions from the " + from);
+      }
+      console.log(LOG, "questions from", from, list.length);
+    }
+
+    async loadWorldFile() {
+      try {
+        if (!BS.PersistFileBridge || !this.worldInfo || !this.worldInfo.url) return null;
+        const text = await BS.PersistFileBridge.get(this.scene, WORLD_FILE);
+        return parseJson(text, null);
+      } catch (_) { return null; }
+    }
+    get canSaveWorld() { return !!(this.worldInfo && this.worldInfo.canWrite); }
+    queueWorldSave() {
+      if (!this.canSaveWorld) return;
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(async () => {
+        const data = JSON.stringify({ v: 1, questions: this.questions, settings: this.settings });
+        if (data === this.lastWorldSave) return;
+        try { await BS.PersistFileBridge.set(this.scene, WORLD_FILE, data); this.lastWorldSave = data; this.savedAt = Date.now(); this.queueRender(); }
+        catch (e) { console.warn(LOG, "world file save failed", e); this.toast("Couldn't save the questions to the world: " + (e && e.message)); }
+      }, 2500);
+    }
+
+    onUserLeft(u) {
+      // admin access ends when that person leaves (whoever sees it first tidies up; deleting twice is harmless)
+      if (u && u.uid && this.grants[u.uid] != null && this.users.length) this.del("evs_g." + safeKey(u.uid));
+      this.queueRender();
+    }
+
+    // ---------- poll timing
+    pollTiming(p) {
+      if (!p) return { timed: false, left: Infinity, expired: false, frac: 1 };
+      const now = Date.now();
+      if (p.ended) return { timed: !!p.dur, left: 0, expired: true, frac: 0 };
+      if (!p.dur) return { timed: false, left: Infinity, expired: false, frac: 1 };
+      // a vote seen starting live counts from when we saw it (clocks differ between devices); late joiners use endsAt
+      const seen = this.local.pollSeenAt.get(p.id);
+      let end = p.endsAt;
+      if (seen && Math.abs(now - p.startedAt) < 5000 + p.dur * 1000) end = Math.min(p.endsAt + 1500, seen + p.dur * 1000);
+      const left = (end - now) / 1000;
+      return { timed: true, left: Math.max(0, left), expired: left <= 0, frac: clamp(left / p.dur, 0, 1) };
+    }
+    liveQuestionId() { const p = this.poll; return p && p.phase !== "closed" ? p.qid : null; }
+    results(p) {
+      const choices = p ? (p.choices && p.choices.length >= 2 ? p.choices : ["YES", "NO"]) : [];
+      const counts = choices.map(() => 0);
+      const votes = p ? this.votesFor(p.id) : [];
+      for (const v of votes) if (v.c >= 0 && v.c < counts.length) counts[v.c]++;
+      const total = counts.reduce((a, b) => a + b, 0);
+      const max = Math.max(0, ...counts);
+      return { choices, counts, total, max, votes };
+    }
+    doneCount(p) {
+      if (!p) return { done: 0, here: this.users.length };
+      const here = new Set(this.users.map((u) => u.uid));
+      const done = this.votesFor(p.id).filter((v) => here.has(v.u)).length;
+      return { done, here: here.size };
+    }
+
+    // ---------- voting (any player)
+    vote(choice) {
+      const p = this.poll, me = this.me;
+      if (!p || !me || p.phase !== "vote") return;
+      if (this.pollTiming(p).expired) return;
+      if (this.myVote(p) != null) return; // one vote per question
+      const n = (p.choices && p.choices.length >= 2) ? p.choices.length : 2;
+      if (choice < 0 || choice >= n) return;
+      this.local.voted.set(p.id, choice);
+      this.set("evs_v." + p.id + "." + safeKey(me.uid), JSON.stringify({ c: choice, u: me.uid, n: me.name || "" }));
+      this.queueRender();
+    }
+    skip() {
+      const p = this.poll, me = this.me;
+      if (!p || !me || !this.amAdmin || this.myVote(p) != null) return;
+      this.local.skipped.add(p.id);
+      this.local.voted.set(p.id, -1);
+      this.set("evs_v." + p.id + "." + safeKey(me.uid), JSON.stringify({ c: -1, u: me.uid, n: me.name || "" }));
+      this.queueRender();
+    }
+    myVote(p) {
+      if (!p) return null;
+      if (this.local.voted.has(p.id)) return this.local.voted.get(p.id);
+      const v = this.votesFor(p.id).find((x) => this.me && x.u === this.me.uid);
+      return v ? v.c : null;
+    }
+
+    // ---------- admin actions
+    async askQuestion(q) {
+      if (!this.amAdmin || !q) return;
+      const prev = this.poll;
+      if (prev) this.pushHistory(prev);
+      const s = this.settings, now = Date.now();
+      const poll = {
+        id: newId("p"), qid: q.id, q: q.text, choices: isYesNo(q) ? [] : q.choices.slice(),
+        dur: s.dur, startedAt: now, endsAt: s.dur ? now + s.dur * 1000 : 0, ended: false, phase: "vote",
+        num: this.questions.findIndex((x) => x.id === q.id) + 1, of: this.questions.length,
+      };
+      await this.del("evs_v");
+      this.set("evs_poll", JSON.stringify(poll));
+    }
+    askNext() {
+      const list = this.questions;
+      if (!list.length) return this.toast("Add a question first");
+      const p = this.poll;
+      let i = p ? list.findIndex((q) => q.id === p.qid) + 1 : 0;
+      if (i >= list.length) return this.toast("That was the last question");
+      this.askQuestion(list[i]);
+    }
+    patchPoll(patch) { const p = this.poll; if (p) this.set("evs_poll", JSON.stringify(Object.assign({}, p, patch))); }
+    endVote() { const p = this.poll; if (p && p.phase === "vote" && !p.ended) this.patchPoll({ ended: true, endsAt: Date.now() }); }
+    showResult() { const p = this.poll; if (p && p.phase !== "closed") this.patchPoll({ phase: "result", ended: true, endsAt: Math.min(p.endsAt || Date.now(), Date.now()) }); }
+    closePoll() { const p = this.poll; if (p && p.phase !== "closed") { this.pushHistory(p); this.patchPoll({ phase: "closed", ended: true }); } }
+    pushHistory(p) {
+      if (!p || !p.id) return;
+      const h = this.history;
+      if (h.some((x) => x.id === p.id)) return;
+      const r = this.results(p);
+      h.unshift({ id: p.id, q: p.q, choices: r.choices, counts: r.counts, total: r.total, at: Date.now() });
+      this.set("evs_hist", JSON.stringify(h.slice(0, 20)));
+    }
+    grant(u, on) {
+      if (!this.amSpaceAdmin || !u) return;
+      if (on) this.set("evs_g." + safeKey(u.uid), JSON.stringify({ u: u.uid, n: u.name || "" }));
+      else this.del("evs_g." + safeKey(u.uid));
+    }
+    moveQuestion(id, dir) {
+      const list = this.questions.slice(), i = list.findIndex((q) => q.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      this.setQuestions(list);
+    }
+    deleteQuestion(id) {
+      if (id === this.liveQuestionId()) return this.toast("That question is being asked right now");
+      this.setQuestions(this.questions.filter((q) => q.id !== id));
+    }
+    clearQuestions() {
+      const live = this.liveQuestionId();
+      this.setQuestions(this.questions.filter((q) => q.id === live));
+    }
+
+    // auto end: everyone here has voted (or skipped)
+    autoRules() {
+      const p = this.poll;
+      if (!p || p.phase !== "vote" || p.ended || !this.amAdmin) return;
+      if (!this.settings.autoEnd) return;
+      const { done, here } = this.doneCount(p);
+      if (here > 0 && done >= here && !this.autoEnding) {
+        this.autoEnding = true;
+        setTimeout(() => { this.autoEnding = false; }, 3000);
+        this.endVote();
+      }
+    }
+
+    // ---------- render loop
+    queueRender() {
+      if (this.renderQueued) return;
+      this.renderQueued = true;
+      setTimeout(() => { this.renderQueued = false; try { this.render(); } catch (e) { console.error(LOG, e); } }, 30);
+    }
+    tick() {
+      const p = this.poll;
+      if (p && !this.local.pollSeenAt.has(p.id) && this.stateReady) this.local.pollSeenAt.set(p.id, Date.now() - Math.max(0, Math.min(Date.now() - p.startedAt, 1500)));
+      if (p && p.phase !== "closed") { this.renderHud(); if (this.ui) this.renderLive(); }
+    }
+    render() {
+      if (!this.stateReady) return;
+      this.autoRules();
+      this.renderHud();
+      this.renderAdmin();
+    }
+
+    // ---------- HUD (pop-up) — every value goes to the graphs, only when it changes
+    vs(key, value) {
+      if (this.sent.get(key) === value) return;
+      this.sent.set(key, value);
+      try { this.scene.SendToVisualScripting(key, value); } catch (e) { console.warn(LOG, "SendToVisualScripting", e); }
+    }
+    vsText(key, text) { this.vs(key, tmpSafe(text)); }
+    renderHud() {
+      const p = this.poll, s = this.settings;
+      const theme = THEMES.find((t) => t.id === s.theme) || THEMES[0];
+      this.vs("evs.accent", theme.hex);
+      const visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
+      if (!visible) { this.vs("evs.show", false); return; }
+      const t = this.pollTiming(p);
+      const r = this.results(p);
+      const mine = this.myVote(p);
+      const yn = !(p.choices && p.choices.length >= 2);
+      const showRes = p.phase === "result" || (t.expired && s.autoResult);
+      const { done, here } = this.doneCount(p);
+
+      let page = "vote";
+      if (showRes) page = "res";
+      else if (mine != null || t.expired) page = "wait";
+      this.vsText("evs.title", p.num ? "QUESTION " + p.num + (p.of ? " OF " + p.of : "") : "VOTE");
+      this.vsText("evs.q", p.q);
+      this.vs("evs.timeron", t.timed && page !== "res");
+      this.vsText("evs.timer", t.timed ? (t.expired ? "0:00" : fmtTime(t.left)) : "");
+      this.vs("evs.timerfill", Math.round(t.frac * 200) / 200);
+      this.vsText("evs.count", showRes ? r.total + (r.total === 1 ? " vote" : " votes") : done + " of " + here + " voted");
+      this.vs("evs.skip", page === "vote" && this.amAdmin);
+      this.vs("evs.close", page === "res");
+
+      // answers
+      if (!yn) {
+        const n = p.choices.length, g = n <= 2 ? 2 : n <= 4 ? 4 : 6;
+        for (const gg of [2, 4, 6]) this.vs("evs.cg." + gg, gg === g);
+        for (let i = 0; i < g; i++) {
+          this.vs("evs.c" + g + "." + i + ".on", i < n);
+          if (i < n) this.vsText("evs.c" + g + "." + i + ".t", p.choices[i]);
+        }
+      }
+      // waiting
+      if (page === "wait") {
+        let t1 = "VOTE RECEIVED", ok = true;
+        if (mine === -1) { t1 = "YOU SKIPPED THIS ONE"; ok = false; }
+        else if (mine == null) { t1 = p.ended && (!p.dur || p.endsAt < p.startedAt + p.dur * 1000 - 500) ? "VOTING CLOSED" : "TIME'S UP"; ok = false; }
+        else t1 = "VOTE RECEIVED  •  " + (r.choices[mine] || "").toUpperCase();
+        this.vsText("evs.wait.t1", t1);
+        this.vsText("evs.wait.t2", "Waiting for results...");
+        this.vs("evs.wait.ok", ok);
+      }
+      // results: values first, then the page (the bars grow from zero when their page turns on)
+      if (page === "res") {
+        const group = yn ? "yn" : String(clamp(r.choices.length, 2, 6));
+        for (const gg of ["yn", "2", "3", "4", "5", "6"]) this.vs("evs.rg." + gg, gg === group);
+        for (let i = 0; i < r.choices.length; i++) {
+          const k = "evs.r" + group + "." + i;
+          const frac = r.total ? r.counts[i] / r.total : 0;
+          // bar height: share of the top answer's votes (the winner fills the chart); the label gives the real share
+          this.vs(k + ".f", r.max ? Math.round(r.counts[i] / r.max * 1000) / 1000 : 0);
+          this.vsText(k + ".t", yn ? r.choices[i] : r.choices[i]);
+          this.vsText(k + ".v", Math.round(frac * 100) + "%  (" + r.counts[i] + ")");
+          this.vs(k + ".w", r.total > 0 && r.counts[i] === r.max);
+        }
+      }
+      this.vs("evs.pg.yn", page === "vote" && yn);
+      this.vs("evs.pg.cu", page === "vote" && !yn);
+      this.vs("evs.pg.wait", page === "wait");
+      this.vs("evs.pg.res", page === "res");
+      this.vs("evs.show", true);
+      this.refindButtons();
+    }
+
+    // ---------- admin panel
+    renderAdmin() {
+      const show = this.amAdmin;
+      if (this.objs.EVS_AdminStand) this.setActive(this.objs.EVS_AdminStand, show);
+      if (!show) { if (this.ui) this.setActive(this.ui.obj, false); return; }
+      if (!this.ui) { this.buildAdmin(); return; }
+      this.setActive(this.ui.obj, true);
+      this.paintAdmin();
+    }
+    setActive(obj, on) { if (!obj || obj.__evsActive === on) return; obj.__evsActive = on; try { obj.SetActive(on); } catch (_) {} }
+
+    async buildAdmin() {
+      if (this.building || !this.objs.EVS_AdminMount) return;
+      this.building = true;
+      try { this.ui = await new AdminPanel(this).build(this.objs.EVS_AdminMount); }
+      catch (e) { console.error(LOG, "admin panel", e); }
+      this.building = false;
+      this.queueRender();
+    }
+    paintAdmin() { if (this.ui) this.ui.paint(); }
+    renderLive() { if (this.ui) this.ui.paintLive(); }
+    copyToClipboard(text) { this.sent.delete("evs.copy"); this.vs("evs.copy", String(text)); this.toast("Copied to your clipboard"); }
+  }
+
+  // ================================================================================================ admin panel (UI Kit)
+  const W = 1100, H = 700; // admin panel size in UI pixels (100 px per metre, shown at 0.1 scale: 1.1 x 0.7 m)
+  class AdminPanel {
+    constructor(app) { this.app = app; this.c = new Map(); }
+    // property writes only when they change
+    p(el, prop, v) {
+      if (!el) return;
+      let m = this.c.get(el); if (!m) { m = {}; this.c.set(el, m); }
+      if (m[prop] === v) return;
+      m[prop] = v;
+      if (prop.startsWith("style.")) el.style[prop.slice(6)] = v; else el[prop] = v;
+    }
+    ve(parent, styles) { const e = new BS.UIVisualElement(this.panel, parent); if (styles) e.SetStyles(styles); return e; }
+    label(parent, text, styles) { const e = new BS.UILabel(this.panel, parent); e.text = text || ""; e.SetStyles(Object.assign({ color: C.text, fontSize: "18px" }, styles || {})); return e; }
+    button(parent, text, variant, size, onClick, icon) {
+      const b = new BS.UIKitButton(this.panel, parent);
+      b.text = text; b.variant = variant || "secondary"; b.size = size || "sm";
+      if (icon) b.icon = icon;
+      b.OnClick(() => { try { onClick(); } catch (e) { console.error(LOG, e); } });
+      return b;
+    }
+    iconBtn(parent, icon, onClick, variant) {
+      const b = new BS.UIKitIconButton(this.panel, parent);
+      b.icon = icon; b.size = "sm"; b.variant = variant || "ghost";
+      b.OnClick(() => { try { onClick(); } catch (e) { console.error(LOG, e); } });
+      return b;
+    }
+    row(parent, styles) { return this.ve(parent, Object.assign({ flexDirection: "row", alignItems: "center" }, styles || {})); }
+
+    async build(mount) {
+      const app = this.app;
+      // 1100 x 700 px at 100 px per metre = 11 x 7 m; scaled by 0.1 = 1.1 x 0.7 m on the stand
+      this.obj = new BS.GameObject({ name: "EVS_AdminUI", parent: mount, localPosition: new BS.Vector3(0, 0, 0), localScale: new BS.Vector3(0.1, 0.1, 0.1) });
+      await this.obj.Async();
+      this.panel = await this.obj.AddComponent(new BS.UIPanel({ resolution: new BS.Vector2(W, H), enableHaptics: true }));
+      try { this.panel.SetBackgroundColor(new BS.Vector4(0, 0, 0, 0)); } catch (_) {}
+
+      const root = this.root = this.ve(null, { width: W + "px", height: H + "px", backgroundColor: C.page, borderRadius: "22px", flexDirection: "column", paddingBottom: "14px", overflow: "hidden" });
+      this.accentBar = this.ve(root, { height: "6px", backgroundColor: "#00D9FF" });
+
+      // header
+      const head = this.row(root, { paddingLeft: "24px", paddingRight: "24px", paddingTop: "14px", paddingBottom: "6px", height: "78px", justifyContent: "space-between", flexShrink: 0 });
+      const titles = this.ve(head, { flexDirection: "column" });
+      this.title = this.label(titles, "EASY VOTING SYSTEM", { fontSize: "28px", fontWeight: "bold", color: "#00D9FF" });
+      this.label(titles, "ADMIN PANEL  ·  only admins can see this", { fontSize: "13px", color: C.muted, marginTop: "0px" });
+      this.roleBadge = new BS.UIKitBadge(this.panel, head);
+      this.roleBadge.size = "md"; this.roleBadge.tone = "accent"; this.roleBadge.text = "ADMIN";
+
+      // tabs
+      const tabRow = this.row(root, { paddingLeft: "20px", paddingRight: "20px", height: "52px", flexShrink: 0 });
+      this.tabs = new BS.UIKitTabs(this.panel, tabRow);
+      this.tabs.choices = "questions:Questions;settings:Settings;access:Access;voters:Voters;history:History;info:Info";
+      this.tabs.value = app.adminTab;
+      this.tabs.OnChange((e) => { if (e && e.value && !String(e.value).includes(":")) { app.adminTab = e.value; app.editing = null; this.paint(); } });
+
+      // live strip
+      const live = this.live = this.row(root, { marginLeft: "20px", marginRight: "20px", marginTop: "12px", paddingTop: "12px", paddingBottom: "12px", paddingLeft: "18px", paddingRight: "16px", backgroundColor: C.card, borderRadius: "14px", borderLeftWidth: "5px", borderLeftColor: "#00D9FF", height: "88px", flexShrink: 0 });
+      const liveText = this.ve(live, { flexGrow: 1, flexShrink: 1, minWidth: "0px", flexDirection: "column", justifyContent: "center", marginRight: "16px" });
+      this.liveTitle = this.label(liveText, "", { fontSize: "18px", fontWeight: "bold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+      this.liveSub = this.label(liveText, "", { fontSize: "14px", color: C.muted, marginTop: "4px" });
+      this.liveBar = new BS.UIKitProgressBar(this.panel, liveText);
+      this.liveBar.size = "sm"; this.liveBar.value = 0; this.liveBar.style.marginTop = "8px";
+      const lb = this.row(live, { flexShrink: 0 });
+      this.bNext = this.button(lb, "START NEXT", "primary", "md", () => app.askNext(), "play");
+      this.bEnd = this.button(lb, "END VOTE", "secondary", "md", () => app.endVote(), "stop");
+      this.bResult = this.button(lb, "SHOW RESULT", "primary", "md", () => app.showResult(), "trophy");
+      this.bClose = this.button(lb, "CLOSE", "outline", "md", () => app.closePoll(), "close");
+      for (const b of [this.bNext, this.bEnd, this.bResult, this.bClose]) b.SetStyles({ marginLeft: "8px", alignSelf: "center", marginTop: "0px", marginBottom: "0px", flexShrink: 0 });
+
+      // content
+      this.body = this.ve(root, { flexGrow: 1, marginLeft: "20px", marginRight: "20px", marginTop: "12px", marginBottom: "4px", flexDirection: "column" });
+      this.views = {
+        questions: this.buildQuestions(), editor: this.buildEditor(), settings: this.buildSettings(),
+        access: this.buildAccess(), voters: this.buildVoters(), history: this.buildHistory(), info: this.buildInfo(),
+      };
+      this.buildModal();
+      this.paint();
+      return this;
+    }
+
+    pager(parent, key, onChange) {
+      const r = this.row(parent, { justifyContent: "flex-end", alignItems: "center", marginTop: "6px", height: "44px", flexShrink: 0 });
+      const prev = this.iconBtn(r, "chevron-left", () => { this.app.pages[key] = Math.max(0, this.app.pages[key] - 1); onChange(); }, "secondary");
+      const lbl = this.label(r, "", { fontSize: "15px", color: C.muted, marginLeft: "10px", marginRight: "10px", minWidth: "110px", textAlign: "center" });
+      const next = this.iconBtn(r, "chevron-right", () => { this.app.pages[key] = this.app.pages[key] + 1; onChange(); }, "secondary");
+      return { r, prev, next, lbl };
+    }
+    paintPager(pg, key, count, per) {
+      const pages = Math.max(1, Math.ceil(count / per));
+      this.app.pages[key] = clamp(this.app.pages[key], 0, pages - 1);
+      const n = this.app.pages[key];
+      this.p(pg.lbl, "text", "Page " + (n + 1) + " of " + pages);
+      this.p(pg.prev, "enabled", n > 0);
+      this.p(pg.next, "enabled", n < pages - 1);
+      this.p(pg.r, "visible", pages > 1);
+      return n * per;
+    }
+
+    // ---- questions list
+    buildQuestions() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      const list = this.ve(v, { flexDirection: "column", flexGrow: 1 });
+      this.qRows = [];
+      for (let i = 0; i < 6; i++) {
+        const r = this.row(list, { height: "54px", marginBottom: "8px", paddingLeft: "18px", paddingRight: "10px", backgroundColor: C.row, borderRadius: "12px", flexShrink: 0 });
+        const num = this.label(r, "", { width: "40px", flexShrink: 0, fontSize: "18px", fontWeight: "bold", color: C.muted });
+        const text = this.label(r, "", { flexGrow: 1, flexShrink: 1, minWidth: "0px", fontSize: "18px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginRight: "12px" });
+        // the badge sits in a fixed-width slot so the buttons line up from row to row
+        const slot = this.row(r, { width: "128px", flexShrink: 0, justifyContent: "flex-end", marginRight: "12px" });
+        const badge = new BS.UIKitBadge(this.panel, slot); badge.size = "sm"; badge.variant = "outline";
+        const row = { r, num, text, badge, id: null };
+        row.up = this.iconBtn(r, "chevron-up", () => this.app.moveQuestion(row.id, -1));
+        row.down = this.iconBtn(r, "chevron-down", () => this.app.moveQuestion(row.id, 1));
+        row.edit = this.iconBtn(r, "edit", () => this.openEditor(row.id));
+        row.del = this.iconBtn(r, "delete", () => this.confirm("Delete this question?", "“" + (this.app.questions.find((q) => q.id === row.id) || {}).text + "”", "Delete", () => this.app.deleteQuestion(row.id)));
+        row.ask = this.button(r, "ASK", "primary", "sm", () => this.app.askQuestion(this.app.questions.find((q) => q.id === row.id)), "play");
+        row.ask.SetStyles({ marginLeft: "10px", width: "124px" });
+        for (const b of [row.up, row.down, row.edit, row.del, row.ask]) b.SetStyles({ flexShrink: 0, alignSelf: "center", marginTop: "0px", marginBottom: "0px" });
+        this.qRows.push(row);
+      }
+      this.qEmpty = this.label(list, "No questions yet. Press + ADD QUESTION, or IMPORT a list.", { color: C.muted, fontSize: "18px", marginTop: "40px", textAlign: "center" });
+      const bottom = this.row(v, { justifyContent: "space-between", marginTop: "8px", flexShrink: 0 });
+      const acts = this.row(bottom, {});
+      const add = this.button(acts, "ADD QUESTION", "primary", "sm", () => this.openEditor(null), "add");
+      const clear = this.button(acts, "CLEAR ALL", "danger", "sm", () => this.confirm("Clear all questions?", "Every question goes, except the one being asked right now.", "Clear all", () => this.app.clearQuestions()), "delete");
+      const exp = this.button(acts, "EXPORT", "secondary", "sm", () => this.openExport(), "upload");
+      const imp = this.button(acts, "IMPORT", "secondary", "sm", () => this.openImport(), "download");
+      this.qReload = this.button(acts, "FROM TAG", "ghost", "sm", () => this.confirm("Load the snippet's questions?", "Replaces the list with the questions in the snippet tag (questions-url or questions).", "Load", () => this.app.ensureQuestions(true)), "refresh");
+      for (const b of [clear, exp, imp, this.qReload]) b.style.marginLeft = "8px";
+      this.qPager = this.pager(bottom, "questions", () => this.paint());
+      return v;
+    }
+    paintQuestions() {
+      const app = this.app, list = app.questions, live = app.liveQuestionId();
+      const start = this.paintPager(this.qPager, "questions", list.length, 6);
+      this.p(this.qEmpty, "visible", list.length === 0);
+      this.p(this.qReload, "visible", !!((app.attr("questions") || "").trim() || (app.attr("questions-url") || "").trim()));
+      this.qRows.forEach((row, i) => {
+        const q = list[start + i];
+        this.p(row.r, "visible", !!q);
+        if (!q) return;
+        const isLive = q.id === live;
+        row.id = q.id;
+        this.p(row.num, "text", String(start + i + 1));
+        this.p(row.text, "text", q.text);
+        this.p(row.badge, "text", isLive ? "LIVE" : (isYesNo(q) ? "YES / NO" : q.choices.length + " ANSWERS"));
+        this.p(row.badge, "tone", isLive ? "success" : "accent");
+        this.p(row.r, "style.backgroundColor", isLive ? C.rowLive : C.row);
+        this.p(row.up, "enabled", start + i > 0);
+        this.p(row.down, "enabled", start + i < list.length - 1);
+        this.p(row.edit, "enabled", !isLive);
+        this.p(row.del, "enabled", !isLive);
+        this.p(row.ask, "text", isLive ? "AGAIN" : "ASK");
+      });
+    }
+
+    // ---- question editor
+    buildEditor() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      this.edTitle = this.label(v, "NEW QUESTION", { fontSize: "16px", fontWeight: "bold", color: "#00D9FF", marginBottom: "10px" });
+      this.edQ = new BS.UIKitTextField(this.panel, v);
+      this.edQ.placeholder = "Type your question...";
+      this.edQ.maxLength = 140; this.edQ.size = "lg";
+      this.edQ.OnChange((e) => { if (this.app.editing && typeof e.value === "string") this.app.editing.text = e.value; });
+      const modeRow = this.row(v, { marginTop: "16px", marginBottom: "10px" });
+      this.label(modeRow, "ANSWERS", { fontSize: "14px", color: C.muted, marginRight: "14px" });
+      this.edMode = new BS.UIKitTabs(this.panel, modeRow);
+      this.edMode.variant = "pill";
+      this.edMode.choices = "yesno:YES / NO;custom:Custom answers";
+      this.edMode.OnChange((e) => { if (this.app.editing && (e.value === "yesno" || e.value === "custom")) { this.app.editing.mode = e.value; this.paintEditor(); } });
+      this.edGrid = this.ve(v, { flexDirection: "row", flexWrap: "wrap", marginTop: "6px" });
+      this.edA = [];
+      for (let i = 0; i < MAX_CHOICES; i++) {
+        const cell = this.ve(this.edGrid, { width: "50%", paddingRight: i % 2 === 0 ? "8px" : "0px", paddingLeft: i % 2 === 1 ? "8px" : "0px", marginBottom: "10px" });
+        const f = new BS.UIKitTextField(this.panel, cell);
+        f.placeholder = "Answer " + (i + 1) + (i < 2 ? "" : " (optional)"); f.maxLength = 40; f.size = "md";
+        f.OnChange((e) => { if (this.app.editing && typeof e.value === "string") this.app.editing.choices[i] = e.value; });
+        this.edA.push(f);
+      }
+      this.edYn = this.label(v, "Everyone gets two big buttons: YES (green) and NO (red).", { fontSize: "16px", color: C.muted, marginTop: "10px" });
+      this.edErr = this.label(v, "", { fontSize: "15px", color: C.danger, marginTop: "4px" });
+      const b = this.row(v, { marginTop: "auto", paddingTop: "10px", justifyContent: "flex-end" });
+      this.button(b, "CANCEL", "secondary", "md", () => { this.app.editing = null; this.paint(); });
+      const save = this.button(b, "SAVE", "primary", "md", () => this.saveEditor(), "check");
+      save.style.marginLeft = "10px";
+      return v;
+    }
+    openEditor(id) {
+      const q = id ? this.app.questions.find((x) => x.id === id) : null;
+      if (id && id === this.app.liveQuestionId()) return this.app.toast("Close the vote first to edit it");
+      const choices = q ? q.choices.slice() : [];
+      while (choices.length < MAX_CHOICES) choices.push("");
+      this.app.editing = { id: q ? q.id : null, text: q ? q.text : "", mode: q && !isYesNo(q) ? "custom" : "yesno", choices };
+      this.edQ.value = this.app.editing.text;
+      this.edMode.value = this.app.editing.mode;
+      this.edA.forEach((f, i) => { f.value = choices[i]; });
+      this.p(this.edErr, "text", "");
+      this.paint();
+    }
+    paintEditor() {
+      const ed = this.app.editing; if (!ed) return;
+      this.p(this.edTitle, "text", ed.id ? "EDIT QUESTION" : "NEW QUESTION");
+      this.p(this.edGrid, "visible", ed.mode === "custom");
+      this.p(this.edYn, "visible", ed.mode !== "custom");
+    }
+    saveEditor() {
+      const app = this.app, ed = app.editing; if (!ed) return;
+      const text = cleanText(ed.text, 140);
+      if (!text) { this.p(this.edErr, "text", "Type a question first."); this.edQ.invalid = true; return; }
+      this.edQ.invalid = false;
+      let choices = [];
+      if (ed.mode === "custom") {
+        choices = ed.choices.map((c) => cleanText(c, 40)).filter(Boolean);
+        if (choices.length < 2) { this.p(this.edErr, "text", "Custom questions need at least 2 answers."); return; }
+      }
+      const list = app.questions.slice();
+      if (ed.id) {
+        if (ed.id === app.liveQuestionId()) { this.p(this.edErr, "text", "That question is being asked right now."); return; }
+        const i = list.findIndex((q) => q.id === ed.id);
+        if (i >= 0) list[i] = { id: ed.id, text, choices };
+      } else {
+        if (list.length >= MAX_QUESTIONS) { this.p(this.edErr, "text", "That's the most questions a list can hold (" + MAX_QUESTIONS + ")."); return; }
+        list.push({ id: newId("q"), text, choices });
+        app.pages.questions = Math.floor((list.length - 1) / 6);
+      }
+      app.setQuestions(list);
+      app.editing = null;
+      this.paint();
+    }
+
+    // ---- settings
+    buildSettings() {
+      // two columns: vote length and theme on the left, the rule toggles on the right, the storage note under both
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      const cols = this.ve(v, { flexDirection: "row", flexGrow: 1 });
+      const left = this.ve(cols, { flexDirection: "column", width: "500px", flexShrink: 0, marginRight: "28px" });
+      const right = this.ve(cols, { flexDirection: "column", flexGrow: 1, flexShrink: 1, minWidth: "0px" });
+      const sec = (parent, t, first) => this.label(parent, t, { fontSize: "14px", fontWeight: "bold", color: C.muted, marginTop: first ? "6px" : "22px", marginBottom: "10px", flexShrink: 0 });
+      sec(left, "VOTE LENGTH", true);
+      const durRow = this.row(left, { flexWrap: "wrap", flexShrink: 0 });
+      this.durBtns = DURATIONS.map((d) => { const b = this.button(durRow, d.label, "secondary", "sm", () => this.app.setSettings({ dur: d.s })); b.SetStyles({ marginRight: "8px", marginBottom: "8px", flexShrink: 0 }); return { b, s: d.s }; });
+      sec(left, "THEME COLOUR  ·  pop-up and panel, for everyone");
+      const thRow = this.row(left, { flexWrap: "wrap", flexShrink: 0, alignItems: "flex-start" });
+      this.themeBtns = THEMES.map((t) => {
+        const cell = this.ve(thRow, { flexDirection: "column", alignItems: "center", width: "62px", flexShrink: 0, marginBottom: "6px" });
+        const b = new BS.UIButton(this.panel, cell);
+        b.text = "";
+        b.SetStyles({ width: "46px", height: "46px", borderRadius: "23px", backgroundColor: t.hex, borderWidth: "3px", borderColor: "rgba(0,0,0,0)", flexShrink: 0 });
+        b.OnClick(() => this.app.setSettings({ theme: t.id }));
+        this.label(cell, t.name, { fontSize: "13px", color: C.muted, marginTop: "6px" });
+        return { b, id: t.id };
+      });
+      sec(right, "RULES", true);
+      const opt = (label, desc, key) => {
+        const r = new BS.UIKitOptionRow(this.panel, right);
+        r.label = label; r.description = desc;
+        r.style.flexShrink = 0;
+        const t = new BS.UIKitToggle(this.panel, r);
+        t.size = "sm";
+        t.OnChange((e) => this.app.setSettings({ [key]: !!e.value }));
+        return t;
+      };
+      this.tAuto = opt("Auto result", "Show the bars to everyone when the timer runs out.", "autoResult");
+      this.tEnd = opt("End when everyone has voted", "Stops the timer once everyone here has voted or skipped.", "autoEnd");
+      this.tShow = opt("Admins see who voted what", "Off: the VOTERS page only shows who has voted.", "showChoices");
+      this.storeLine = this.label(v, "", { fontSize: "14px", color: C.muted, marginTop: "10px", flexShrink: 0 });
+      return v;
+    }
+    paintSettings() {
+      const s = this.app.settings;
+      this.durBtns.forEach((d) => this.p(d.b, "selected", d.s === s.dur));
+      this.themeBtns.forEach((t) => this.p(t.b, "style.borderColor", t.id === s.theme ? "#FFFFFF" : "rgba(0,0,0,0)"));
+      this.p(this.tAuto, "checked", s.autoResult);
+      this.p(this.tEnd, "checked", s.autoEnd);
+      this.p(this.tShow, "checked", s.showChoices);
+      const app = this.app;
+      this.p(this.storeLine, "text", app.canSaveWorld
+        ? "✔ You own this world: questions and settings are saved with it for good" + (app.savedAt ? " (saved " + new Date(app.savedAt).toLocaleTimeString() + ")." : ".")
+        : "Your changes last 24 hours. Only the world owner's edits are saved for good. Use EXPORT to keep a copy.");
+    }
+
+    // ---- access
+    buildAccess() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      this.accNote = this.label(v, "", { fontSize: "14px", color: C.muted, marginBottom: "10px" });
+      this.accRows = [];
+      for (let i = 0; i < 6; i++) {
+        const r = this.row(v, { height: "52px", marginBottom: "8px", paddingLeft: "18px", paddingRight: "10px", backgroundColor: C.row, borderRadius: "12px", flexShrink: 0 });
+        const name = this.label(r, "", { flexGrow: 1, flexShrink: 1, minWidth: "0px", marginRight: "12px", fontSize: "18px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+        const role = new BS.UIKitBadge(this.panel, r); role.size = "sm"; role.SetStyles({ marginRight: "12px", alignSelf: "center", flexShrink: 0 });
+        const row = { r, name, role, uid: null };
+        row.btn = this.button(r, "GIVE ACCESS", "secondary", "sm", () => {
+          const u = this.app.users.find((x) => x.uid === row.uid);
+          if (u) this.app.grant(u, this.app.grants[u.uid] == null);
+        });
+        row.btn.SetStyles({ flexShrink: 0, alignSelf: "center", marginTop: "0px", marginBottom: "0px", width: "170px" });
+        this.accRows.push(row);
+      }
+      this.accPager = this.pager(v, "access", () => this.paint());
+      return v;
+    }
+    paintAccess() {
+      const app = this.app;
+      const users = app.users.slice().sort((a, b) => (app.isSpaceAdmin(b) - app.isSpaceAdmin(a)) || String(a.name).localeCompare(String(b.name)));
+      this.p(this.accNote, "text", app.amSpaceAdmin
+        ? "Everyone in the world right now. Give admin access to run votes; it ends when they leave."
+        : "Everyone in the world right now. Only space admins can give or take admin access.");
+      const start = this.paintPager(this.accPager, "access", users.length, 6);
+      this.accRows.forEach((row, i) => {
+        const u = users[start + i];
+        this.p(row.r, "visible", !!u);
+        if (!u) return;
+        row.uid = u.uid;
+        const sa = app.isSpaceAdmin(u), gr = app.grants[u.uid] != null;
+        this.p(row.name, "text", (u.name || "Someone") + (u.uid === (app.me && app.me.uid) ? "  (you)" : ""));
+        this.p(row.role, "text", sa ? "SPACE ADMIN" : gr ? "ADMIN ACCESS" : "GUEST");
+        this.p(row.role, "tone", sa ? "gold" : gr ? "accent" : "neutral");
+        this.p(row.btn, "visible", app.amSpaceAdmin && !sa);
+        this.p(row.btn, "text", gr ? "REMOVE" : "GIVE ACCESS");
+        this.p(row.btn, "variant", gr ? "danger" : "secondary");
+      });
+    }
+
+    // ---- voters
+    buildVoters() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      this.vtHead = this.label(v, "", { fontSize: "15px", color: C.muted, marginBottom: "10px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+      const grid = this.ve(v, { flexDirection: "row", flexWrap: "wrap" });
+      this.vtRows = [];
+      for (let i = 0; i < 10; i++) {
+        const cell = this.ve(grid, { width: "50%", paddingRight: i % 2 === 0 ? "6px" : "0px", paddingLeft: i % 2 ? "6px" : "0px", marginBottom: "8px" });
+        const r = this.row(cell, { height: "46px", paddingLeft: "18px", paddingRight: "14px", backgroundColor: C.row, borderRadius: "12px" });
+        const name = this.label(r, "", { flexGrow: 1, fontSize: "17px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+        const st = this.label(r, "", { fontSize: "15px", color: C.muted, marginLeft: "8px" });
+        this.vtRows.push({ cell, name, st });
+      }
+      this.vtPager = this.pager(v, "voters", () => this.paint());
+      return v;
+    }
+    paintVoters() {
+      const app = this.app, p = app.poll, show = app.settings.showChoices;
+      const votes = p ? app.votesFor(p.id) : [];
+      const byUid = new Map(votes.map((x) => [x.u, x]));
+      const people = app.users.map((u) => ({ name: u.name || "Someone", v: byUid.get(u.uid) }));
+      for (const x of votes) if (!app.users.some((u) => u.uid === x.u)) people.push({ name: (x.n || "Someone") + " (left)", v: x });
+      people.sort((a, b) => (!!b.v - !!a.v) || a.name.localeCompare(b.name));
+      const r = p ? app.results(p) : null;
+      this.p(this.vtHead, "text", p ? "“" + p.q + "”  ·  " + votes.filter((x) => x.c >= 0).length + " votes" + (show ? "" : "  ·  answers hidden (Settings)") : "No vote yet. Start one from QUESTIONS.");
+      const start = this.paintPager(this.vtPager, "voters", p ? people.length : 0, 10);
+      this.vtRows.forEach((row, i) => {
+        const x = p ? people[start + i] : null;
+        this.p(row.cell, "visible", !!x);
+        if (!x) return;
+        this.p(row.name, "text", x.name);
+        let st = "waiting", col = C.faint;
+        if (x.v && x.v.c === -1) { st = "skipped"; col = C.muted; }
+        else if (x.v) { st = show && r ? "✔ " + (r.choices[x.v.c] || "?") : "✔ voted"; col = C.good; }
+        this.p(row.st, "text", st);
+        this.p(row.st, "style.color", col);
+      });
+    }
+
+    // ---- history
+    buildHistory() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      this.hRows = [];
+      for (let i = 0; i < 5; i++) {
+        const r = this.ve(v, { flexDirection: "column", justifyContent: "center", height: "64px", marginBottom: "8px", paddingLeft: "18px", paddingRight: "18px", backgroundColor: C.row, borderRadius: "12px", flexShrink: 0 });
+        const q = this.label(r, "", { fontSize: "17px", fontWeight: "bold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+        const s = this.label(r, "", { fontSize: "15px", color: C.muted, marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+        this.hRows.push({ r, q, s });
+      }
+      this.hEmpty = this.label(v, "Results of the votes you close show up here (kept with the room for 24 hours).", { color: C.muted, fontSize: "17px", marginTop: "40px", textAlign: "center" });
+      const b = this.row(v, { justifyContent: "space-between", alignItems: "center", marginTop: "auto", flexShrink: 0 });
+      this.hClear = this.button(b, "CLEAR HISTORY", "ghost", "sm", () => this.confirm("Clear the history?", "The results list is emptied for every admin.", "Clear", () => this.app.set("evs_hist", "[]")), "delete");
+      this.hPager = this.pager(b, "history", () => this.paint());
+      return v;
+    }
+    paintHistory() {
+      const h = this.app.history;
+      this.p(this.hEmpty, "visible", h.length === 0);
+      this.p(this.hClear, "visible", h.length > 0);
+      const start = this.paintPager(this.hPager, "history", h.length, 5);
+      this.hRows.forEach((row, i) => {
+        const x = h[start + i];
+        this.p(row.r, "visible", !!x);
+        if (!x) return;
+        const max = Math.max(0, ...x.counts);
+        const parts = x.choices.map((c, k) => (x.counts[k] === max && x.total ? "★ " : "") + c + " " + x.counts[k] + (x.total ? " (" + Math.round(x.counts[k] * 100 / x.total) + "%)" : ""));
+        this.p(row.q, "text", x.q);
+        this.p(row.s, "text", new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "  ·  " + x.total + " votes  ·  " + parts.join("   "));
+      });
+    }
+
+    // ---- info (same text as the guide wall)
+    buildInfo() {
+      const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
+      const card = this.ve(v, { flexDirection: "column", flexGrow: 1, backgroundColor: C.card, borderRadius: "14px", paddingTop: "18px", paddingBottom: "18px", paddingLeft: "24px", paddingRight: "24px" });
+      this.infoTitle = this.label(card, "HOW TO USE IT", { fontSize: "22px", fontWeight: "bold", color: "#00D9FF" });
+      this.label(card, "Snippet slug:  vote   ·   altvr.app/api/snippets/vote", { fontSize: "14px", color: C.muted, marginBottom: "8px" });
+      this.infoA = this.label(card, "", { fontSize: "16px", whiteSpace: "normal" });
+      this.infoB = this.label(card, "", { fontSize: "16px", whiteSpace: "normal", marginTop: "10px" });
+      const b = this.row(v, { justifyContent: "space-between" });
+      this.label(b, "Snippet created by Vanquish3r with ♥  ·  ko-fi.com/vanquish3r", { fontSize: "14px", color: C.muted });
+      this.infoPager = this.pager(b, "info", () => this.paint());
+      return v;
+    }
+    paintInfo() {
+      const theme = (THEMES.find((t) => t.id === this.app.settings.theme) || THEMES[0]).hex;
+      const start = this.paintPager(this.infoPager, "info", GUIDE.length, 2);
+      const sec = (g) => g ? "<b><color=" + theme + ">" + g.h + "</color></b>\n" + g.b : "";
+      this.p(this.infoA, "text", sec(GUIDE[start]));
+      this.p(this.infoB, "text", sec(GUIDE[start + 1]));
+      this.p(this.infoB, "visible", !!GUIDE[start + 1]);
+    }
+
+    // ---- modal: confirm / export / import
+    buildModal() {
+      const m = this.modalEl = new BS.UIKitModal(this.panel, this.root);
+      m.open = false;
+      m.SetStyles({ position: "absolute", left: "0px", top: "0px", width: W + "px", height: H + "px" });
+      this.modalField = new BS.UIKitTextField(this.panel, m);
+      this.modalField.multiline = true;
+      this.modalField.style.height = "200px";
+      this.modalField.OnChange((e) => { if (typeof e.value === "string") this.modalText = e.value; });
+      m.OnChange((e) => {
+        const v = e && e.value;
+        if (v === "modal:primary") { const f = this.modalOk; this.closeModal(); if (f) f(); }
+        else if (v === "modal:secondary") { const f = this.modalAlt; this.closeModal(); if (f) f(); }
+        else if (v === "modal:close") this.closeModal(true);
+      });
+    }
+    showModal(o) {
+      const m = this.modalEl;
+      this.modalOk = o.ok; this.modalAlt = o.alt || null;
+      m.title = o.title || ""; m.message = o.message || "";
+      m.primaryText = o.okText || "OK"; m.secondaryText = o.altText || "Cancel";
+      m.primaryVariant = o.danger ? "danger" : "primary";
+      m.variant = o.field ? "wide" : "standard";
+      this.modalField.visible = !!o.field;
+      if (o.field) { this.modalText = o.value || ""; this.modalField.value = o.value || ""; this.modalField.isReadOnly = !!o.readOnly; this.modalField.placeholder = o.placeholder || ""; }
+      m.open = true;
+    }
+    closeModal(already) { if (!already) this.modalEl.open = false; this.modalOk = this.modalAlt = null; }
+    confirm(title, message, okText, ok) { this.showModal({ title, message, okText, ok, danger: true, altText: "Cancel" }); }
+    openExport() {
+      const code = exportQuestions(this.app.questions);
+      this.showModal({
+        title: "Export questions", message: "Paste this code in IMPORT, or put it in the snippet tag as questions=\"...\" to keep it for good.",
+        field: true, value: code, readOnly: true, okText: "COPY", altText: "Close", ok: () => this.app.copyToClipboard(code),
+      });
+    }
+    openImport() {
+      this.showModal({
+        title: "Import questions", message: "Paste an EXPORT code, JSON, or one question per line (answers after |, split by commas).",
+        field: true, value: "", placeholder: "Pizza tonight?; Best map? | Beach, Forest, City", okText: "REPLACE LIST", altText: "ADD TO LIST",
+        ok: () => this.doImport(true), alt: () => this.doImport(false),
+      });
+    }
+    doImport(replace) {
+      const list = parseQuestionText(this.modalText || "");
+      if (!list.length) return this.app.toast("No questions found in that text");
+      const app = this.app, live = app.liveQuestionId();
+      let next = replace ? app.questions.filter((q) => q.id === live) : app.questions.slice();
+      next = next.concat(list).slice(0, MAX_QUESTIONS);
+      app.setQuestions(next);
+      app.toast((replace ? "Replaced with " : "Added ") + list.length + " questions");
+    }
+
+    // ---- paint
+    paint() {
+      const app = this.app;
+      const theme = (THEMES.find((t) => t.id === app.settings.theme) || THEMES[0]).hex;
+      this.p(this.accentBar, "style.backgroundColor", theme);
+      this.p(this.title, "style.color", theme);
+      this.p(this.live, "style.borderLeftColor", theme);
+      this.p(this.edTitle, "style.color", theme);
+      this.p(this.infoTitle, "style.color", theme);
+      this.p(this.roleBadge, "text", app.amSpaceAdmin ? "SPACE ADMIN" : "ADMIN ACCESS");
+      this.p(this.roleBadge, "tone", app.amSpaceAdmin ? "gold" : "accent");
+      const tab = app.editing ? "editor" : app.adminTab;
+      this.p(this.tabs, "value", app.adminTab);
+      for (const [k, v] of Object.entries(this.views)) this.p(v, "visible", k === tab);
+      if (tab === "questions") this.paintQuestions();
+      else if (tab === "editor") this.paintEditor();
+      else if (tab === "settings") this.paintSettings();
+      else if (tab === "access") this.paintAccess();
+      else if (tab === "voters") this.paintVoters();
+      else if (tab === "history") this.paintHistory();
+      else if (tab === "info") this.paintInfo();
+      this.paintLive();
+    }
+    paintLive() {
+      const app = this.app, p = app.poll;
+      const open = p && p.phase !== "closed";
+      if (!open) {
+        this.p(this.liveTitle, "text", p ? "Last vote: “" + p.q + "”" : "No vote running");
+        this.p(this.liveSub, "text", app.questions.length ? app.questions.length + " questions ready  ·  " + durLabel(app.settings.dur) + " per vote  ·  press ASK or START NEXT" : "Add a question to start");
+        this.p(this.liveBar, "value", 0);
+      } else {
+        const t = app.pollTiming(p), r = app.results(p), d = app.doneCount(p);
+        const showing = p.phase === "result" || (t.expired && app.settings.autoResult);
+        this.p(this.liveTitle, "text", (showing ? "RESULTS: " : t.expired ? "VOTING CLOSED: " : "LIVE: ") + "“" + p.q + "”");
+        const early = p.ended && (!p.dur || p.endsAt < p.startedAt + p.dur * 1000 - 500);
+        const time = t.expired ? (early ? (d.here && d.done >= d.here ? "everyone has voted" : "voting ended") : "time's up") : (t.timed ? fmtTime(t.left) + " left" : "no time limit");
+        this.p(this.liveSub, "text", time + "  ·  " + d.done + " of " + d.here + " voted  ·  " + r.total + " votes");
+        this.p(this.liveBar, "value", showing ? 1 : (t.timed ? Math.round(t.frac * 100) / 100 : (d.here ? d.done / d.here : 0)));
+        this.p(this.liveBar, "tone", showing ? "success" : t.expired ? "warning" : "accent");
+      }
+      const voting = open && p.phase === "vote" && !app.pollTiming(p).expired;
+      this.p(this.bEnd, "visible", !!voting);
+      this.p(this.bResult, "visible", !!open && p.phase !== "result");
+      this.p(this.bClose, "visible", !!open);
+      this.p(this.bNext, "visible", !voting);
+    }
+  }
+
+  // ================================================================================================ boot
+  const apps = new Set();
+  const handler = {
+    async mount(el, ctx) {
+      const parseVec3 = (raw, fb) => {
+        const parts = typeof raw === "string" ? raw.trim().split(/\s+/).map(Number) : [];
+        return parts.length === 3 && parts.every(Number.isFinite) ? new BS.Vector3(parts[0], parts[1], parts[2]) : new BS.Vector3(fb[0], fb[1], fb[2]);
+      };
+      await ctx.root.SetTransform({
+        localPosition: parseVec3(el.getAttribute("position"), [0, 0, 0]),
+        localEulerAngles: parseVec3(el.getAttribute("rotation"), [0, 0, 0]),
+      });
+      await ctx.root.AddComponent(new BS.AssetBundle(windowsBundleUrl, "", "", androidBundleUrl, "", "", false, false));
+      await ctx.root.AddComponent(new BS.KitItem("*"));
+      const app = new VotingApp(el, ctx.root);
+      apps.add(app);
+      app.start().catch((e) => console.error(LOG, e));
+    },
+  };
+
+  function collectSnippetNames() {
+    const names = new Set(DEFAULT_NAMES);
+    const self = new URL(scriptSrc, document.baseURI).href;
+    document.querySelectorAll("bs-snippet[script]").forEach((el) => {
+      try {
+        const s = new URL(el.getAttribute("script"), document.baseURI).href;
+        const n = (el.getAttribute("name") || "").trim();
+        if (n && s === self) names.add(n);
+      } catch (_) {}
+    });
+    return names;
+  }
+  function register() {
+    // Editor testing: the prefab is already in the scene, so run against it without a snippet element.
+    if (window.EVS_DEV_LOCAL) {
+      const devEl = document.querySelector("[data-evs-dev]") || document.createElement("div");
+      const app = new VotingApp(devEl, null);
+      apps.add(app);
+      app.start().catch((e) => console.error(LOG, e));
+      return;
+    }
+    if (!window.BS || !BS.snippets || typeof BS.snippets.register !== "function") {
+      console.error(LOG, "BS.snippets.register is not available.");
+      return;
+    }
+    for (const name of collectSnippetNames()) {
+      if (!BS.snippets.isRegistered || !BS.snippets.isRegistered(name)) BS.snippets.register(name, handler);
+    }
+  }
+  window.EVS = { apps, parseQuestionText, exportQuestions, parseQuestionsUrlBody };
+  if (window.BS && (BS.snippets || window.EVS_DEV_LOCAL) && BS.Scene) register();
+  else window.addEventListener("bs-loaded", register, { once: true });
+})();

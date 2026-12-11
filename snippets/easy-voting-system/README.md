@@ -1,0 +1,66 @@
+# Easy Voting System — Altspace / Banter Snippet
+
+Ask the room a question. A vote pops up in front of every player (YES / NO, or up to 6 answers of your own), with a timer, a live "X of Y voted" count, and results that grow as animated bars. Admins run it from a panel on a stand where the snippet is placed.
+
+## Quick Use
+
+### Option 1: Via `BSSnippet` in Unity
+1. Create an empty GameObject at `(0, 0, 0)` with rotation `(0, 0, 0)` and scale `(1, 1, 1)`.
+2. Click **Add Component > BS > Snippet**.
+3. Enter the slug `vote` and press Enter.
+4. Adjust **Position** (default `0 0 0`) and **Rotation** in the Inspector, or drag the Scene view position handle.
+
+### Option 2: Paste directly into `Assets/WebRoot/index.html`
+Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snippet section -->` if you use Unity's `BSSnippet` sync):
+
+```html
+<bs-snippet name="vote" title="Easy Voting System"
+  description="Ask the room a question: a vote pops up in front of everyone (YES / NO or up to 6 answers), with a timer and animated result bars. Run it from the admin panel; space admins can give others access."
+  script="https://vanquish3r.github.io/altspace/snippets/easy-voting-system/easy-voting-system.js"
+  single="true"
+  position="0 0 0"
+  rotation="0 0 0"
+  duration="60"
+  theme="cyan"
+  auto-result="false"
+  questions=""
+  questions-url="">
+  <bs-gizmo type="position" attribute="position" />
+  <bs-gizmo type="plane" attribute="position" size="1.2 1.2" rotation="90 0 0" />
+</bs-snippet>
+```
+
+## Settings
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `position` | `0 0 0` | World position (`x y z`) of the admin stand. |
+| `rotation` | `0 0 0` | World Euler rotation in degrees (`x y z`) of the admin stand. |
+| `duration` | `60` | Vote length in seconds. `0` means no limit. Admins can change it in **Settings**. |
+| `theme` | `cyan` | Pop-up and panel colour: `cyan`, `blue`, `violet`, `pink`, `orange`, `gold`, `green` or `silver`. |
+| `auto-result` | `false` | Show the result bars to everyone by themselves when the timer runs out. |
+| `questions` | | Questions to start with (see below). |
+| `questions-url` | | A link to a text file, a JSON file, or a Google Sheet published as CSV (question in column A, answers in B to G). |
+
+### Writing questions
+
+One question per line, or separate them with `;`. Put custom answers after `|`, separated by `,`. A question with no answers is YES / NO.
+
+```
+Are you having a good time?;Which map next?|Beach Resort,Haunted Forest,Sky City
+```
+
+Use `\;`, `\|` or `\,` for a literal `;`, `|` or `,`. JSON works too: `[{"text":"Which map next?","choices":["Beach","Forest"]}]`. The panel's **EXPORT** button gives you a ready-made code for `questions`.
+
+## Who can run votes
+
+Space admins see the admin panel. They can give admin access to anyone in the room from the **Access** tab; it ends when that person leaves.
+
+Questions and settings edited by the **world owner** are saved with the world for good. Anyone else's edits last 24 hours, like all room state; use **EXPORT** to keep a copy.
+
+## Files
+
+- `easy-voting-system.js`: the snippet page script (votes, admin panel, storage).
+- `easy-voting-system-windows.bundle` (PCVR / Desktop) and `easy-voting-system-android.bundle` (Quest / Android): the pop-up and the admin stand.
+
+Snippet created by Vanquish3r with ❤ · [ko-fi.com/vanquish3r](https://ko-fi.com/vanquish3r)
