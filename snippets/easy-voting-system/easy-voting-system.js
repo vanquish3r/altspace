@@ -318,9 +318,9 @@
       if (name === "EVS_Btn_Yes" || name === "EVS_Btn_No") return [232, 150];
       if (name === "EVS_Btn_Skip") return [120, 36];
       if (name === "EVS_Btn_Close") return [40, 30];
-      if (name.startsWith("EVS_Btn_C2_")) return [480, 88];
-      if (name.startsWith("EVS_Btn_C4_")) return [480, 42];
-      if (name.startsWith("EVS_Btn_C6_")) return [232, 56];
+      if (name.startsWith("EVS_Btn_C2_")) return [480, 76];
+      if (name.startsWith("EVS_Btn_C4_")) return [480, 40];
+      if (name.startsWith("EVS_Btn_C6_")) return [232, 52];
       return null;
     }
     async addHit(name, obj, fn) {
