@@ -47,8 +47,27 @@
       await ctx.root.AddComponent(new BS.KitItem("*"));
 
       listenForConsoleKey();
+      applyAnimationDefault(el.getAttribute("animation"));
     },
   };
+
+  // animation="off" starts the pedestal locator's tumble switched off (default: on). The kit polls the
+  // WSL_PedAnimDefault marker and turns the animation off once when it goes inactive; the ANIMATION button on the
+  // pedestal still turns it back on. The kit loads after mount returns, so keep looking for the marker for a while.
+  const ANIM_MARKER = "WSL_PedAnimDefault";
+  async function applyAnimationDefault(raw) {
+    const value = (raw || "").trim().toLowerCase();
+    if (!["off", "false", "0", "no"].includes(value) || !BS.Scene) return;
+    const scene = BS.Scene.GetInstance();
+    for (let i = 0; i < 120; i++) {
+      try {
+        const marker = await scene.Find(ANIM_MARKER);
+        if (marker) { marker.SetActive(false); return; }
+      } catch (_) {}
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    console.warn("[world-space-locator] animation=off: pedestal not found");
+  }
 
   // [L] toggles the Locator Console (flat screen). The kit's graphs watch the WSL_ConsoleKeyToggle object:
   // flipping it on or off toggles the console, so the page only has to flip it. Local to this player.

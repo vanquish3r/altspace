@@ -19,7 +19,8 @@ Add the following inside `<body>` (between `<!-- snippet section -->` and `<!-- 
   script="https://vanquish3r.github.io/altspace/snippets/world-space-locator/world-space-locator.js"
   single="true"
   position="0 0 3"
-  rotation="0 0 0">
+  rotation="0 0 0"
+  animation="on">
   <bs-gizmo type="position" attribute="position" />
   <bs-gizmo type="plane" attribute="position" size="0.8 0.8" rotation="90 0 0" />
 </bs-snippet>
@@ -31,6 +32,7 @@ Add the following inside `<body>` (between `<!-- snippet section -->` and `<!-- 
 |-----------|---------|-------------|
 | `position` | `0 0 3` | World position (`x y z`) of the spawner pedestal. |
 | `rotation` | `0 0 0` | World Euler rotation in degrees (`x y z`) of the spawner pedestal. |
+| `animation` | `on` | Whether the pedestal locator's slow tumble starts on. Set `off` to start it still; visitors can still switch it on with the pedestal's **ANIMATION** button (local to each person). |
 
 ## Rebuilding the AssetBundles
 
