@@ -364,7 +364,7 @@
     hitsOn(st) {
       this.hitState = st;
       this.taps = this.taps || 0;
-      if (this.hitRoot) this.setActive(this.hitRoot, !!st);
+      // never switch the panel's object off: that throws away the buttons built in it (the popup graph shrinks it instead)
       const g = st && !st.yn ? (st.n <= 2 ? 2 : st.n <= 4 ? 4 : 6) : 0;
       for (const [n, rec] of Object.entries(this.hitBtns || {})) {
         let on = false;
@@ -517,14 +517,16 @@
         dur: s.dur, startedAt: now, endsAt: s.dur ? now + s.dur * 1000 : 0, ended: false, phase: "vote",
         num: this.questions.findIndex((x) => x.id === q.id) + 1, of: this.questions.length,
       };
-      await this.del("evs_v");
       this.set("evs_poll", JSON.stringify(poll));
+      this.purgeVotes(poll.id);
     }
     askNext() {
       const list = this.questions;
       if (!list.length) return this.toast("Add a question first");
       const p = this.poll;
-      let i = p ? list.findIndex((q) => q.id === p.qid) + 1 : 0;
+      let at = p ? list.findIndex((q) => q.id === p.qid) : -1;
+      if (p && at < 0) at = list.findIndex((q) => q.text === p.q);
+      let i = at + 1;
       if (i >= list.length) return this.toast("That was the last question");
       this.askQuestion(list[i]);
     }
@@ -537,8 +539,21 @@
       const h = this.history;
       if (h.some((x) => x.id === p.id)) return;
       const r = this.results(p);
-      h.unshift({ id: p.id, q: p.q, choices: r.choices, counts: r.counts, total: r.total, at: Date.now() });
+      h.unshift({ id: p.id, qid: p.qid, q: p.q, choices: r.choices, counts: r.counts, total: r.total, at: Date.now() });
       this.set("evs_hist", JSON.stringify(h.slice(0, 20)));
+    }
+    // Votes are one key each (evs_v.<poll>.<user>); a prefix delete is refused, so old polls' votes go one by one and
+    // the room's state doesn't keep growing through an event.
+    purgeVotes(keepId) {
+      const keep = keepId ? "evs_v." + keepId + "." : null;
+      for (const k of Object.keys(this.pub)) if (k.startsWith("evs_v.") && !(keep && k.startsWith(keep))) this.del(k);
+    }
+    // CLEAR HISTORY: the results list, and with it the last closed vote (its "Last vote" line, its stored votes, and
+    // START NEXT begins at the first question again)
+    clearHistory() {
+      this.set("evs_hist", "[]");
+      const p = this.poll;
+      if (p && p.phase === "closed") { this.del("evs_poll"); this.purgeVotes(null); }
     }
     grant(u, on) {
       if (!this.amSpaceAdmin || !u) return;
@@ -670,9 +685,10 @@
     renderAdmin() {
       const show = this.amAdmin;
       if (this.objs.EVS_AdminStand) this.setActive(this.objs.EVS_AdminStand, show);
-      if (!show) { if (this.ui) this.setActive(this.ui.obj, false); return; }
+      // Switching a UI panel's object off throws away everything built in it, so a panel that goes away (the stand is
+      // switched off when admin access ends) is destroyed, and built again if access comes back.
+      if (!show) { if (this.ui) { const o = this.ui.obj; this.ui = null; try { o.Destroy(); } catch (_) {} } return; }
       if (!this.ui) { this.buildAdmin(); return; }
-      this.setActive(this.ui.obj, true);
       this.paintAdmin();
     }
     setActive(obj, on) { if (!obj || obj.__evsActive === on) return; obj.__evsActive = on; try { obj.SetActive(on); } catch (_) {} }
@@ -680,7 +696,10 @@
     async buildAdmin() {
       if (this.building || !this.objs.EVS_AdminMount) return;
       this.building = true;
-      try { this.ui = await new AdminPanel(this).build(this.objs.EVS_AdminMount); }
+      try {
+        const ui = await new AdminPanel(this).build(this.objs.EVS_AdminMount);
+        if (this.amAdmin) this.ui = ui; else try { ui.obj.Destroy(); } catch (_) {} // access ended while it was building
+      }
       catch (e) { console.error(LOG, "admin panel", e); }
       this.building = false;
       this.queueRender();
@@ -824,6 +843,9 @@
     }
     paintQuestions() {
       const app = this.app, list = app.questions, live = app.liveQuestionId();
+      // votes each question got the last time it was asked (from the history, so CLEAR HISTORY resets them)
+      const asked = new Map();
+      for (const x of app.history.slice().reverse()) asked.set(x.qid || x.q, x.total);
       const start = this.paintPager(this.qPager, "questions", list.length, 6);
       this.p(this.qEmpty, "visible", list.length === 0);
       this.p(this.qReload, "visible", !!((app.attr("questions") || "").trim() || (app.attr("questions-url") || "").trim()));
@@ -835,7 +857,8 @@
         row.id = q.id;
         this.p(row.num, "text", String(start + i + 1));
         this.p(row.text, "text", q.text);
-        this.p(row.badge, "text", isLive ? "LIVE" : (isYesNo(q) ? "YES / NO" : q.choices.length + " ANSWERS"));
+        const got = asked.has(q.id) ? asked.get(q.id) : asked.get(q.text);
+        this.p(row.badge, "text", isLive ? "LIVE" : got != null ? got + (got === 1 ? " VOTE" : " VOTES") : (isYesNo(q) ? "YES / NO" : q.choices.length + " CHOICES"));
         this.p(row.badge, "tone", isLive ? "success" : "accent");
         this.p(row.r, "style.backgroundColor", isLive ? C.rowLive : C.row);
         this.p(row.up, "enabled", start + i > 0);
@@ -1064,7 +1087,7 @@
       }
       this.hEmpty = this.label(v, "Results of the votes you close show up here (kept with the room for 24 hours).", { color: C.muted, fontSize: "17px", marginTop: "40px", textAlign: "center" });
       const b = this.row(v, { justifyContent: "space-between", alignItems: "center", marginTop: "auto", flexShrink: 0 });
-      this.hClear = this.button(b, "CLEAR HISTORY", "ghost", "sm", () => this.confirm("Clear the history?", "The results list is emptied for every admin.", "Clear", () => this.app.set("evs_hist", "[]")), "delete");
+      this.hClear = this.button(b, "CLEAR HISTORY", "ghost", "sm", () => this.confirm("Clear the history?", "The results list is emptied for every admin.", "Clear", () => this.app.clearHistory()), "delete");
       this.hPager = this.pager(b, "history", () => this.paint());
       return v;
     }
