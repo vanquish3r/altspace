@@ -25,6 +25,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
   auto-result="on"
   auto-end="on"
   show-choices="on"
+  admin-panel="admins"
   questions=""
   questions-url="">
   <bs-gizmo type="position" attribute="position" />
@@ -42,6 +43,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 | `theme` | `cyan` | Pop-up and panel colour: `cyan`, `blue`, `violet`, `pink`, `orange`, `gold`, `green` or `silver`. |
 | `auto-result` | `on` | Show the result bars to everyone by themselves when the timer runs out. |
 | `auto-end` | `on` | End the vote as soon as everyone here has voted or skipped. |
+| `admin-panel` | `admins` | Who gets the admin panel: `admins` (space admins and people they give access to) or `everyone` (anyone can run votes). |
 | `show-choices` | `on` | Admins see who voted what on the VOTERS page (off: only who has voted). |
 
 The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** goes back to question 1.

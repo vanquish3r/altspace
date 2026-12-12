@@ -70,7 +70,7 @@
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• <b>CLEAR ALL</b> removes every question but the live one." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
     { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
-    { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html.\n• Extra settings: <b>questions</b>, <b>questions-url</b>, <b>theme</b> (cyan, blue, violet, pink, orange, gold, green, silver), <b>duration</b> (seconds, 0 for no limit) and the rules <b>auto-result</b>, <b>auto-end</b> and <b>show-choices</b> (all on unless set to off)." },
+    { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html.\n• Extra settings: <b>questions</b>, <b>questions-url</b>, <b>theme</b> (cyan, blue, violet, pink, orange, gold, green, silver), <b>duration</b> (seconds, 0 for no limit) and the rules <b>auto-result</b>, <b>auto-end</b> and <b>show-choices</b> (all on unless set to off), and <b>admin-panel</b> (admins, or everyone to let anyone run votes)." },
   ];
   /*EVS-GUIDE-END*/
 
@@ -222,7 +222,8 @@
     get users() { return Object.values(this.scene.users || {}).filter((u) => u && u.uid); }
     get me() { return this.scene.localUser; }
     isSpaceAdmin(u) { return !!(u && (u.isSpaceAdmin || this.debugAdmin)); }
-    isAdmin(u) { return !!(u && (this.isSpaceAdmin(u) || this.grants[u.uid] != null)); }
+    // admin-panel="everyone" in the tag: everyone gets the panel and can run votes (default "admins")
+    isAdmin(u) { return !!(u && (this.panelForAll || this.isSpaceAdmin(u) || this.grants[u.uid] != null)); }
     get amAdmin() { return this.isAdmin(this.me); }
     get amSpaceAdmin() { return this.isSpaceAdmin(this.me); }
 
@@ -259,6 +260,7 @@
         showChoices: isOn(this.attr("show-choices"), true),
       };
       this.debugAdmin = !!window.EVS_DEV_ALL_ADMINS;
+      this.panelForAll = /^(everyone|all|everybody|on|true)$/i.test((this.attr("admin-panel") || "").trim());
       const sc = this.scene;
       sc.On("space-state", (e) => {
         if (e && e.detail && e.detail.full) this.stateReady = true;
@@ -757,7 +759,7 @@
       const head = this.row(root, { paddingLeft: "24px", paddingRight: "24px", paddingTop: "14px", paddingBottom: "6px", height: "78px", justifyContent: "space-between", flexShrink: 0 });
       const titles = this.ve(head, { flexDirection: "column" });
       this.title = this.label(titles, "EASY VOTING SYSTEM", { fontSize: "28px", fontWeight: "bold", color: "#00D9FF" });
-      this.label(titles, "ADMIN PANEL  ·  only admins can see this", { fontSize: "13px", color: C.muted, marginTop: "0px" });
+      this.label(titles, app.panelForAll ? "ADMIN PANEL  ·  everyone here can use this" : "ADMIN PANEL  ·  only admins can see this", { fontSize: "13px", color: C.muted, marginTop: "0px" });
       this.roleBadge = new BS.UIKitBadge(this.panel, head);
       this.roleBadge.size = "md"; this.roleBadge.tone = "accent"; this.roleBadge.text = "ADMIN";
 
@@ -1195,7 +1197,7 @@
       this.p(this.live, "style.borderLeftColor", theme);
       this.p(this.edTitle, "style.color", theme);
       this.p(this.infoTitle, "style.color", theme);
-      this.p(this.roleBadge, "text", app.amSpaceAdmin ? "SPACE ADMIN" : "ADMIN ACCESS");
+      this.p(this.roleBadge, "text", app.amSpaceAdmin ? "SPACE ADMIN" : app.panelForAll && app.grants[app.me && app.me.uid] == null ? "EVERYONE" : "ADMIN ACCESS");
       this.p(this.roleBadge, "tone", app.amSpaceAdmin ? "gold" : "accent");
       const tab = app.editing ? "editor" : app.adminTab;
       this.p(this.tabs, "value", app.adminTab);
