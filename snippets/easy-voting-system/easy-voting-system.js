@@ -1228,7 +1228,9 @@
       }
       const voting = open && p.phase === "vote" && !app.pollTiming(p).expired;
       this.p(this.bEnd, "visible", !!voting);
-      this.p(this.bResult, "visible", !!open && p.phase !== "result");
+      // results already on screen (SHOW RESULT pressed, or Auto result after the timer): no SHOW RESULT button
+      const resultsUp = open && (p.phase === "result" || (app.pollTiming(p).expired && app.settings.autoResult));
+      this.p(this.bResult, "visible", !!open && !resultsUp);
       this.p(this.bClose, "visible", !!open);
       this.p(this.bNext, "visible", !voting);
     }
