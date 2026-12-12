@@ -22,7 +22,9 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
   rotation="0 0 0"
   duration="60"
   theme="cyan"
-  auto-result="false"
+  auto-result="on"
+  auto-end="on"
+  show-choices="on"
   questions=""
   questions-url="">
   <bs-gizmo type="position" attribute="position" />
@@ -38,7 +40,11 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 | `rotation` | `0 0 0` | World Euler rotation in degrees (`x y z`) of the admin stand. |
 | `duration` | `60` | Vote length in seconds. `0` means no limit. Admins can change it in **Settings**. |
 | `theme` | `cyan` | Pop-up and panel colour: `cyan`, `blue`, `violet`, `pink`, `orange`, `gold`, `green` or `silver`. |
-| `auto-result` | `false` | Show the result bars to everyone by themselves when the timer runs out. |
+| `auto-result` | `on` | Show the result bars to everyone by themselves when the timer runs out. |
+| `auto-end` | `on` | End the vote as soon as everyone here has voted or skipped. |
+| `show-choices` | `on` | Admins see who voted what on the VOTERS page (off: only who has voted). |
+
+The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** goes back to question 1.
 | `questions` | | Questions to start with (see below). |
 | `questions-url` | | A link to a text file, a JSON file, or a Google Sheet published as CSV (question in column A, answers in B to G). |
 

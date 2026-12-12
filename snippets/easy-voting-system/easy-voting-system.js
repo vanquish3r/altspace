@@ -65,12 +65,12 @@
   /*EVS-GUIDE-START*/
   const GUIDE = [
     { h: "WHAT IT'S FOR", b: "Ask everyone in the room a question and see the answer in seconds. A vote pops up in front of every player, they tap an answer, and the results grow as bars. YES / NO questions or up to 6 answers of your own." },
-    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it.\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. The vote fades in for everyone.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone. <b>CLOSE</b> fades the vote away.\n• Turn on <b>Auto result</b> to show the bars by themselves when the timer runs out." },
+    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it.\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. The vote fades in for everyone.\n• After the last question, <b>START NEXT</b> goes back to question 1. <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone. <b>CLOSE</b> fades the vote away.\n• Turn on <b>Auto result</b> to show the bars by themselves when the timer runs out." },
     { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins can <b>SKIP</b> a vote on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• Votes are anonymous unless an admin turns on <b>Admins see who voted what</b>." },
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• <b>CLEAR ALL</b> removes every question but the live one." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
     { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
-    { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html.\n• Extra settings: <b>questions</b>, <b>questions-url</b>, <b>theme</b> (cyan, blue, violet, pink, orange, gold, green, silver), <b>duration</b> (seconds, 0 for no limit) and <b>auto-result</b> (on / off)." },
+    { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html.\n• Extra settings: <b>questions</b>, <b>questions-url</b>, <b>theme</b> (cyan, blue, violet, pink, orange, gold, green, silver), <b>duration</b> (seconds, 0 for no limit) and the rules <b>auto-result</b>, <b>auto-end</b> and <b>show-choices</b> (all on unless set to off)." },
   ];
   /*EVS-GUIDE-END*/
 
@@ -193,8 +193,8 @@
         theme: THEMES.some((t) => t.id === s.theme) ? s.theme : this.defaults.theme,
         dur: Number.isFinite(s.dur) ? s.dur : this.defaults.dur,
         autoResult: typeof s.autoResult === "boolean" ? s.autoResult : this.defaults.autoResult,
-        autoEnd: typeof s.autoEnd === "boolean" ? s.autoEnd : true,
-        showChoices: typeof s.showChoices === "boolean" ? s.showChoices : false,
+        autoEnd: typeof s.autoEnd === "boolean" ? s.autoEnd : this.defaults.autoEnd,
+        showChoices: typeof s.showChoices === "boolean" ? s.showChoices : this.defaults.showChoices,
       };
     }
     get poll() { return parseJson(this.pub.evs_poll, null); }
@@ -253,7 +253,10 @@
       this.defaults = {
         theme: THEMES.some((t) => t.id === theme) ? theme : "cyan",
         dur: Number.isFinite(dur) && dur >= 0 ? dur : 60,
-        autoResult: isOn(this.attr("auto-result"), false),
+        // every rule is on unless the snippet tag turns it off: auto-result / auto-end / show-choices="off"
+        autoResult: isOn(this.attr("auto-result"), true),
+        autoEnd: isOn(this.attr("auto-end"), true),
+        showChoices: isOn(this.attr("show-choices"), true),
       };
       this.debugAdmin = !!window.EVS_DEV_ALL_ADMINS;
       const sc = this.scene;
@@ -527,7 +530,8 @@
       let at = p ? list.findIndex((q) => q.id === p.qid) : -1;
       if (p && at < 0) at = list.findIndex((q) => q.text === p.q);
       let i = at + 1;
-      if (i >= list.length) return this.toast("That was the last question");
+      // after the last question, START NEXT goes round again from the first
+      if (i >= list.length) { i = 0; this.toast("Starting again from question 1"); }
       this.askQuestion(list[i]);
     }
     patchPoll(patch) { const p = this.poll; if (p) this.set("evs_poll", JSON.stringify(Object.assign({}, p, patch))); }
