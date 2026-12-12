@@ -71,7 +71,7 @@
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
     { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
     { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html." },
-    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (60).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
+    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
   ];
   /*EVS-GUIDE-END*/
 
@@ -254,7 +254,7 @@
       const dur = parseInt(this.attr("duration"), 10);
       this.defaults = {
         theme: THEMES.some((t) => t.id === theme) ? theme : "cyan",
-        dur: Number.isFinite(dur) && dur >= 0 ? dur : 60,
+        dur: Number.isFinite(dur) && dur >= 0 ? dur : 30,
         // every rule is on unless the snippet tag turns it off: auto-result / auto-end / show-choices="off"
         autoResult: isOn(this.attr("auto-result"), true),
         autoEnd: isOn(this.attr("auto-end"), true),
