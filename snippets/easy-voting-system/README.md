@@ -46,7 +46,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 | `admin-panel` | `admins` | Who gets the admin panel: `admins` (space admins and people they give access to) or `everyone` (anyone can run votes). |
 | `show-choices` | `on` | Admins see who voted what on the VOTERS page (off: only who has voted). |
 
-The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** goes back to question 1.
+The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** asks before starting again from question 1.
 | `questions` | | Questions to start with (see below). |
 | `questions-url` | | A link to a text file, a JSON file, or a Google Sheet published as CSV (question in column A, answers in B to G). |
 
