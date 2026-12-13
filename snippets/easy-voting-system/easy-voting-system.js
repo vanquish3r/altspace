@@ -65,7 +65,7 @@
   /*EVS-GUIDE-START*/
   const GUIDE = [
     { h: "WHAT IT'S FOR", b: "Ask everyone in the room a question and see the answer in seconds. A vote pops up in front of every player, they tap an answer, and the results grow as bars. YES / NO questions or up to 6 answers of your own." },
-    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it (or everyone, with <b>admin-panel=\"everyone\"</b>).\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. After the last question, START NEXT asks before starting again from question 1.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone (with <b>Auto result</b> on, they show by themselves when the timer runs out). <b>CLOSE</b> fades the vote away." },
+    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it (or everyone, with <b>admin-panel=\"everyone\"</b>).\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. After the last question, START NEXT becomes RESTART ALL, which asks before starting again from question 1.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone (with <b>Auto result</b> on, they show by themselves when the timer runs out). <b>CLOSE</b> fades the vote away." },
     { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins vote too, and can <b>SKIP</b> on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• On a flat screen the pop-up sits in the bottom-right corner; in VR it follows you, and waits beside the admin panel while an admin stands there." },
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• Each question's badge shows the votes it got last time it was asked. <b>CLEAR HISTORY</b> resets them.\n• <b>CLEAR ALL</b> removes every question but the live one. <b>FROM TAG</b> loads the questions in the snippet tag again." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
@@ -526,19 +526,25 @@
       this.set("evs_poll", JSON.stringify(poll));
       this.purgeVotes(poll.id);
     }
+    // where START NEXT goes: the question after the one asked last (the live or last poll, or else the newest
+    // history entry, so clearing the poll still remembers how far the list got). atEnd: every question has been asked.
+    nextInfo() {
+      const list = this.questions, p = this.poll;
+      const last = p ? { qid: p.qid, q: p.q } : (this.history[0] || null);
+      let at = last ? list.findIndex((q) => q.id === last.qid) : -1;
+      if (last && at < 0) at = list.findIndex((q) => q.text === last.q);
+      const atEnd = list.length > 0 && at === list.length - 1;
+      return { list, i: atEnd ? 0 : at + 1, atEnd };
+    }
     askNext(confirmRestart) {
-      const list = this.questions;
-      if (!list.length) return this.toast("Add a question first");
-      const p = this.poll;
-      let at = p ? list.findIndex((q) => q.id === p.qid) : -1;
-      if (p && at < 0) at = list.findIndex((q) => q.text === p.q);
-      let i = at + 1;
-      // after the last question, START NEXT asks before going round again from the first
-      if (i >= list.length) {
-        const restart = () => this.askQuestion(list[0]);
+      const n = this.nextInfo();
+      if (!n.list.length) return this.toast("Add a question first");
+      // after the last question, START NEXT (now RESTART ALL) asks before going round again from the first
+      if (n.atEnd) {
+        const restart = () => this.askQuestion(n.list[0]);
         return confirmRestart ? confirmRestart(restart) : restart();
       }
-      this.askQuestion(list[i]);
+      this.askQuestion(n.list[Math.min(n.i, n.list.length - 1)]);
     }
     patchPoll(patch) { const p = this.poll; if (p) this.set("evs_poll", JSON.stringify(Object.assign({}, p, patch))); }
     endVote() { const p = this.poll; if (p && p.phase === "vote" && !p.ended) this.patchPoll({ ended: true, endsAt: Date.now() }); }
@@ -1240,6 +1246,7 @@
       this.p(this.bResult, "visible", !!open && !resultsUp);
       this.p(this.bClose, "visible", !!open);
       this.p(this.bNext, "visible", !voting);
+      this.p(this.bNext, "text", app.nextInfo().atEnd ? "RESTART ALL" : "START NEXT");
     }
   }
 
