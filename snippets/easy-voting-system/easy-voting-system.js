@@ -72,7 +72,7 @@
     { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins vote too, and can <b>SKIP</b> on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• On a flat screen the pop-up sits in the bottom-right corner; in VR it follows you, and waits beside the admin panel while an admin stands there." },
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• Each question's badge shows the votes it got last time it was asked. <b>CLEAR HISTORY</b> resets them.\n• <b>CLEAR ALL</b> removes every question but the live one. <b>FROM TAG</b> loads the questions in the snippet tag again." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
-    { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves. With <b>admin-panel=\"everyone\"</b>, space admins can <b>REMOVE</b> anyone's access instead; it stays off if they rejoin.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
+    { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves. With <b>admin-panel=\"everyone\"</b>, space admins can <b>REMOVE</b> anyone's access instead; it stays off if they rejoin.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session; <b>EXPORT RESULTS</b> gives them as CSV for a spreadsheet." },
     { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html." },
     { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
   ];
@@ -718,6 +718,8 @@
       this.vs("evs.pg.wait", page === "wait");
       this.vs("evs.pg.res", page === "res");
       this.vs("evs.show", true);
+      // chime once for each new vote, also when it replaces one still on screen (the pop-up never hid in between)
+      if (this.chimed !== p.id) { this.chimed = p.id; this.vs("evs.chime", p.id); }
       this.hitsOn({ page, yn, admin: this.amAdmin, n: yn ? 2 : p.choices.length });
       this.refindButtons();
     }
@@ -1135,7 +1137,10 @@
       }
       this.hEmpty = this.label(v, "Results of the votes you close show up here (kept with the room for 24 hours).", { color: C.muted, fontSize: "17px", marginTop: "40px", textAlign: "center" });
       const b = this.row(v, { justifyContent: "space-between", alignItems: "center", marginTop: "auto", flexShrink: 0 });
-      this.hClear = this.button(b, "CLEAR HISTORY", "ghost", "sm", () => this.confirm("Clear the history?", "The results list is emptied for every admin.", "Clear", () => this.app.clearHistory()), "delete");
+      const hb = this.row(b, {});
+      this.hClear = this.button(hb, "CLEAR HISTORY", "ghost", "sm", () => this.confirm("Clear the history?", "The results list is emptied for every admin.", "Clear", () => this.app.clearHistory()), "delete");
+      this.hExport = this.button(hb, "EXPORT RESULTS", "secondary", "sm", () => this.openResultsExport(), "upload");
+      this.hExport.SetStyles({ marginLeft: "8px" });
       this.hPager = this.pager(b, "history", () => this.paint());
       return v;
     }
@@ -1143,6 +1148,7 @@
       const h = this.app.history;
       this.p(this.hEmpty, "visible", h.length === 0);
       this.p(this.hClear, "visible", h.length > 0);
+      this.p(this.hExport, "visible", h.length > 0);
       const start = this.paintPager(this.hPager, "history", h.length, 5);
       this.hRows.forEach((row, i) => {
         const x = h[start + i];
@@ -1211,6 +1217,27 @@
       this.showModal({
         title: "Export questions", message: "Paste this code in IMPORT, or put it in the snippet tag as questions=\"...\" to keep it for good.",
         field: true, value: code, readOnly: true, okText: "COPY", altText: "Close", ok: () => this.app.copyToClipboard(code),
+      });
+    }
+    // the results in HISTORY as CSV (oldest first): paste into a spreadsheet, or save as a .csv file
+    openResultsExport() {
+      const h = this.app.history.slice().reverse();
+      if (!h.length) return this.app.toast("No results to export yet");
+      const cell = (v) => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+      const most = Math.max(...h.map((x) => x.choices.length));
+      const head = ["Date", "Time", "Question", "Total votes"];
+      for (let k = 1; k <= most; k++) head.push("Answer " + k, "Votes " + k, "% " + k);
+      const lines = [head.map(cell).join(",")];
+      for (const x of h) {
+        const d = new Date(x.at);
+        const row = [d.toLocaleDateString(), d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), x.q, x.total];
+        x.choices.forEach((c, k) => row.push(c, x.counts[k], x.total ? Math.round(x.counts[k] * 100 / x.total) + "%" : "0%"));
+        lines.push(row.map(cell).join(","));
+      }
+      const csv = lines.join("\n");
+      this.showModal({
+        title: "Export results", message: h.length + " results, oldest first, as CSV. Copy it and paste it into a spreadsheet, or save it as a .csv file.",
+        field: true, value: csv, readOnly: true, okText: "COPY", altText: "Close", ok: () => this.app.copyToClipboard(csv),
       });
     }
     openImport() {
