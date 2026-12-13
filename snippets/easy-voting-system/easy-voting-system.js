@@ -10,6 +10,7 @@
 //   evs_q       questions list (JSON text)            evs_set   settings (JSON text)
 //   evs_poll    the poll being asked (JSON text)      evs_hist  past results (JSON text)
 //   evs_v.<poll>.<user>  one vote (JSON text)         evs_g.<user>  admin access granted by a space admin
+//   evs_x.<user>  access taken away by a space admin (admin-panel="everyone" only; lasts like room state, rejoining keeps it)
 // Questions that must last longer than space state's 24 hours: the world owner's edits are saved to a world file
 // (evs_questions), and the snippet tag can carry them too (questions="..." or questions-url="...").
 (() => {
@@ -71,7 +72,7 @@
     { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins vote too, and can <b>SKIP</b> on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• On a flat screen the pop-up sits in the bottom-right corner; in VR it follows you, and waits beside the admin panel while an admin stands there." },
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• Each question's badge shows the votes it got last time it was asked. <b>CLEAR HISTORY</b> resets them.\n• <b>CLEAR ALL</b> removes every question but the live one. <b>FROM TAG</b> loads the questions in the snippet tag again." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
-    { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
+    { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves. With <b>admin-panel=\"everyone\"</b>, space admins can <b>REMOVE</b> anyone's access instead; it stays off if they rejoin.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session." },
     { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html." },
     { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
   ];
@@ -211,6 +212,15 @@
       }
       return g;
     }
+    get revoked() {
+      const g = {};
+      for (const [k, v] of Object.entries(this.pub)) {
+        if (!k.startsWith("evs_x.")) continue;
+        const o = parseJson(v, null);
+        if (o && o.u) g[o.u] = o.n || "";
+      }
+      return g;
+    }
     votesFor(pollId) {
       const out = [];
       if (!pollId) return out;
@@ -226,7 +236,13 @@
     get me() { return this.scene.localUser; }
     isSpaceAdmin(u) { return !!(u && (u.isSpaceAdmin || this.debugAdmin)); }
     // admin-panel="everyone" in the tag: everyone gets the panel and can run votes (default "admins")
-    isAdmin(u) { return !!(u && (this.panelForAll || this.isSpaceAdmin(u) || this.grants[u.uid] != null)); }
+    // a space admin can take it away from anyone else in that mode (evs_x.<user>)
+    isAdmin(u) {
+      if (!u) return false;
+      if (this.isSpaceAdmin(u)) return true;
+      if (this.panelForAll) return this.revoked[u.uid] == null;
+      return this.grants[u.uid] != null;
+    }
     get amAdmin() { return this.isAdmin(this.me); }
     get amSpaceAdmin() { return this.isSpaceAdmin(this.me); }
 
@@ -577,6 +593,12 @@
       if (!this.amSpaceAdmin || !u) return;
       if (on) this.set("evs_g." + safeKey(u.uid), JSON.stringify({ u: u.uid, n: u.name || "" }));
       else this.del("evs_g." + safeKey(u.uid));
+    }
+    // admin-panel="everyone": take the panel away from someone, or give it back
+    revoke(u, on) {
+      if (!this.amSpaceAdmin || !u || this.isSpaceAdmin(u)) return;
+      if (on) this.set("evs_x." + safeKey(u.uid), JSON.stringify({ u: u.uid, n: u.name || "" }));
+      else this.del("evs_x." + safeKey(u.uid));
     }
     moveQuestion(id, dir) {
       const list = this.questions.slice(), i = list.findIndex((q) => q.id === id), j = i + dir;
@@ -1026,7 +1048,9 @@
         const row = { r, name, role, uid: null };
         row.btn = this.button(r, "GIVE ACCESS", "secondary", "sm", () => {
           const u = this.app.users.find((x) => x.uid === row.uid);
-          if (u) this.app.grant(u, this.app.grants[u.uid] == null);
+          if (!u) return;
+          if (this.app.panelForAll) this.app.revoke(u, this.app.revoked[u.uid] == null);
+          else this.app.grant(u, this.app.grants[u.uid] == null);
         });
         row.btn.SetStyles({ flexShrink: 0, alignSelf: "center", marginTop: "0px", marginBottom: "0px", width: "170px" });
         this.accRows.push(row);
@@ -1037,7 +1061,10 @@
     paintAccess() {
       const app = this.app;
       const users = app.users.slice().sort((a, b) => (app.isSpaceAdmin(b) - app.isSpaceAdmin(a)) || String(a.name).localeCompare(String(b.name)));
-      this.p(this.accNote, "text", app.amSpaceAdmin
+      this.p(this.accNote, "text", app.panelForAll
+        ? (app.amSpaceAdmin ? "Everyone here can use this panel. Take access away from anyone who misuses it; it stays off if they rejoin."
+                            : "Everyone here can use this panel. Only space admins can take access away.")
+        : app.amSpaceAdmin
         ? "Everyone in the world right now. Give admin access to run votes; it ends when they leave."
         : "Everyone in the world right now. Only space admins can give or take admin access.");
       const start = this.paintPager(this.accPager, "access", users.length, 6);
@@ -1046,10 +1073,11 @@
         this.p(row.r, "visible", !!u);
         if (!u) return;
         row.uid = u.uid;
-        const sa = app.isSpaceAdmin(u), gr = app.grants[u.uid] != null;
+        const sa = app.isSpaceAdmin(u), all = app.panelForAll, rv = all && app.revoked[u.uid] != null;
+        const gr = all ? !rv : app.grants[u.uid] != null;
         this.p(row.name, "text", (u.name || "Someone") + (u.uid === (app.me && app.me.uid) ? "  (you)" : ""));
-        this.p(row.role, "text", sa ? "SPACE ADMIN" : gr ? "ADMIN ACCESS" : "GUEST");
-        this.p(row.role, "tone", sa ? "gold" : gr ? "accent" : "neutral");
+        this.p(row.role, "text", sa ? "SPACE ADMIN" : rv ? "NO ACCESS" : gr ? "ADMIN ACCESS" : "GUEST");
+        this.p(row.role, "tone", sa ? "gold" : rv ? "danger" : gr ? "accent" : "neutral");
         this.p(row.btn, "visible", app.amSpaceAdmin && !sa);
         this.p(row.btn, "text", gr ? "REMOVE" : "GIVE ACCESS");
         this.p(row.btn, "variant", gr ? "danger" : "secondary");
