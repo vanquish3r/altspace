@@ -26,7 +26,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
   auto-end="on"
   show-choices="on"
   admin-panel="admins"
-  questions=""
+  questions="Is this your first time using the voting system?; Do you prefer mornings or evenings? | Mornings, Evenings; Which season do you like best? | Spring, Summer, Autumn, Winter; How do you usually join worlds? | VR headset, Desktop, Phone; Pick a colour for the next event's theme | Cyan, Violet, Pink, Orange, Gold, Green; Would you come to another event like this?"
   questions-url="">
   <bs-gizmo type="position" attribute="position" />
   <bs-gizmo type="plane" attribute="position" size="1.2 1.2" rotation="90 0 0" />
