@@ -8,7 +8,7 @@ Ask the room a question. A vote pops up in front of every player (YES / NO, or u
 1. Create an empty GameObject at `(0, 0, 0)` with rotation `(0, 0, 0)` and scale `(1, 1, 1)`.
 2. Click **Add Component > BS > Snippet**.
 3. Enter the slug `vote` and press Enter.
-4. Adjust **Position** (default `0 0 0`) and **Rotation** in the Inspector, or drag the Scene view position handle.
+4. Adjust **Position** (default `0 0 3`) and **Rotation** in the Inspector, or drag the Scene view position handle.
 
 ### Option 2: Paste directly into `Assets/WebRoot/index.html`
 Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snippet section -->` if you use Unity's `BSSnippet` sync):
@@ -18,7 +18,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
   description="Ask the room a question: a vote pops up in front of everyone (YES / NO or up to 6 answers), with a timer and animated result bars. Run it from the admin panel; space admins can give others access. Settings: position and rotation (x y z) place the admin stand. questions: one per line or split by ; with answers after | split by commas (no answers = YES / NO). questions-url: link to a text file, JSON file or Google Sheet CSV. duration: vote length in seconds, 0 = no limit (default 30). theme: cyan, blue, violet, pink, orange, gold, green or silver (default cyan). auto-result: on / off, show the bars when the timer runs out (default on). auto-end: on / off, end the vote once everyone has voted (default on). show-choices: on / off, admins see who voted what (default on). admin-panel: admins / everyone, who gets the admin panel (default admins)."
   script="https://vanquish3r.github.io/altspace/snippets/easy-voting-system/easy-voting-system.js"
   single="true"
-  position="0 0 0"
+  position="0 0 3"
   rotation="0 0 0"
   duration="30"
   theme="cyan"
@@ -37,7 +37,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 
 | Attribute | Default | Description |
 |-----------|---------|-------------|
-| `position` | `0 0 0` | World position (`x y z`) of the admin stand. |
+| `position` | `0 0 3` | World position (`x y z`) of the admin stand. |
 | `rotation` | `0 0 0` | World Euler rotation in degrees (`x y z`) of the admin stand. |
 | `duration` | `30` | Vote length in seconds. `0` means no limit. Admins can change it in **Settings**. |
 | `theme` | `cyan` | Pop-up and panel colour: `cyan`, `blue`, `violet`, `pink`, `orange`, `gold`, `green` or `silver`. |
