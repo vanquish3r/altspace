@@ -23,6 +23,8 @@
   const androidBundleUrl = new URL("easy-voting-system-android.bundle", baseUrl).href;
   const LOG = "[easy-voting-system]";
 
+  const shadeHex = (hex, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.substr(i, 2), 16) * k).toString(16).padStart(2, "0")).join("").toUpperCase();
+
   // ------------------------------------------------------------------------------------------------ constants
   const DURATIONS = [
     { s: 15, label: "15 s" }, { s: 30, label: "30 s" }, { s: 60, label: "1 min" },
@@ -633,6 +635,7 @@
       const p = this.poll, s = this.settings;
       const theme = THEMES.find((t) => t.id === s.theme) || THEMES[0];
       this.vs("evs.accent", theme.hex);
+      this.vs("evs.edge", shadeHex(theme.hex, 0.7) + "99"); // admin panel border: the theme, a little darker
       this.vs("evs.park", !!this.amAdmin); // VR: an admin at the stand gets the pop-up beside the panel, not over it
       const visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
       if (!visible) { this.vs("evs.show", false); this.hitsOn(null); return; }
