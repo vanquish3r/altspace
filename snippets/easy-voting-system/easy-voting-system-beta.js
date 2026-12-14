@@ -196,6 +196,7 @@
       this.scene = BS.Scene.GetInstance();
       this.attr = (n) => (el && el.getAttribute ? el.getAttribute(n) : null);
       this.sent = new Map();        // VS key -> last value sent (only changes are sent)
+      this.seenOpen = new Set();    // poll ids this player saw while voting was open (late joiners skip the rest)
       this.objs = {};               // kit objects found by name
       this.local = { skipped: new Set(), dismissed: new Set(), voted: new Map(), pollSeenAt: new Map(), sa: new Map() };
       this.flow = null;             // survey: this player's own run through the questions in the pop-up
@@ -945,13 +946,20 @@
       this.vs("evs.edge", shadeHex(theme.hex, 0.7) + "99"); // admin panel border: the theme, a little darker
       this.vs("evs.park", !!this.amAdmin || s.mode === "survey"); // VR: at the stand the pop-up waits beside the panel, not over it
       if (s.mode === "survey") return this.renderSurveyHud();
-      const visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
+      let visible = !!p && p.phase !== "closed" && !this.local.dismissed.has(p.id);
+      const t = visible ? this.pollTiming(p) : null;
+      const mine = visible ? this.myVote(p) : null;
+      const showRes = visible && (p.phase === "result" || (t.expired && s.autoResult));
+      if (visible) {
+        // someone who never saw this vote open (joined while its results or "time's up" were showing) doesn't get
+        // that pop-up: theirs starts with the next question. A vote still open pops up as usual, with the time left.
+        const over = showRes || t.expired || !!p.ended;
+        if (!over) this.seenOpen.add(p.id);
+        else if (!this.seenOpen.has(p.id) && mine == null) visible = false;
+      }
       if (!visible) { this.vs("evs.show", false); this.hitsOn(null); return; }
-      const t = this.pollTiming(p);
       const r = this.results(p);
-      const mine = this.myVote(p);
       const yn = !(p.choices && p.choices.length >= 2);
-      const showRes = p.phase === "result" || (t.expired && s.autoResult);
       const { done, here } = this.doneCount(p);
 
       let page = "vote";
