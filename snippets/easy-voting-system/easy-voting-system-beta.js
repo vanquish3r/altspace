@@ -45,6 +45,7 @@
   // Survey mode: open for hours, everyone answers at their own pace (space state keeps things for 24 hours at most)
   const SURVEY_HOURS = [1, 6, 12, 24];
   const MODE_NAMES = { live: "Live", survey: "Survey" };
+  const KOFI_URL = "https://ko-fi.com/vanquish3r";
   const THANKS_MS = 15000; // the survey's thank-you page, after the last answer
   const MAX_CHOICES = 6;
   const MAX_QUESTIONS = 100;
@@ -1565,7 +1566,11 @@
       this.infoA = this.label(card, "", { fontSize: "16px", whiteSpace: "normal" });
       this.infoB = this.label(card, "", { fontSize: "16px", whiteSpace: "normal", marginTop: "10px" });
       const b = this.row(v, { justifyContent: "space-between" });
-      this.label(b, "Snippet created by Vanquish3r with ♥  ·  ko-fi.com/vanquish3r", { fontSize: "14px", color: C.muted });
+      const credit = this.row(b, {});
+      this.label(credit, "Snippet created by Vanquish3r with ♥  ·", { fontSize: "14px", color: C.muted });
+      // opens the in-game browser on the Ko-fi page, like the Ko-fi logo on the guide wall
+      const kofi = this.button(credit, "ko-fi.com/vanquish3r", "ghost", "sm", () => { try { this.app.scene.OpenPage(KOFI_URL); } catch (e) { console.warn(LOG, "OpenPage", e); } }, "open-in-new");
+      kofi.SetStyles({ marginLeft: "4px", flexShrink: 0 });
       this.infoPager = this.pager(b, "info", () => this.paint());
       return v;
     }
