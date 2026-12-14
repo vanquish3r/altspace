@@ -206,7 +206,7 @@
       this.worldInfo = null;
       this.saveTimer = null;
       this.lastWorldSave = "";
-      this.adminTab = "settings";
+      this.adminTab = "questions";
       this.pages = { questions: 0, access: 0, voters: 0, history: 0, info: 0 };
       this.editing = null;          // question editor draft
       this.modal = null;
