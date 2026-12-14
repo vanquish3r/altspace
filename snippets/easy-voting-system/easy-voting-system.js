@@ -743,6 +743,7 @@
       if (p && p.phase !== "closed") return this.toast("Close the vote first");
       if (this.surveyOpen(this.survey)) return this.toast("Close the survey first");
       this.setSettings({ mode });
+      return true;
     }
     openSurvey() {
       if (!this.amAdmin) return;
@@ -1412,7 +1413,13 @@
       this.modeTabs = new BS.UIKitTabs(this.panel, modeRow);
       this.modeTabs.variant = "pill";
       this.modeTabs.choices = "live:" + MODE_NAMES.live + ";survey:" + MODE_NAMES.survey;
-      this.modeTabs.OnChange((e) => { if (e && (e.value === "live" || e.value === "survey")) { this.app.setMode(e.value); this.c.delete(this.modeTabs); this.app.queueRender(); } });
+      // the room takes a moment to send the new mode back: until then the tabs keep showing the one picked, instead of
+      // flipping back to the old one and then forward again
+      this.modeTabs.OnChange((e) => {
+        if (!e || (e.value !== "live" && e.value !== "survey") || e.value === this.app.settings.mode) return;
+        this.modePending = this.app.setMode(e.value) ? { v: e.value, at: Date.now() } : null;
+        this.c.delete(this.modeTabs); this.app.queueRender();
+      });
       this.modeNote = this.label(left, "", { fontSize: "13px", color: C.muted, marginTop: "6px", flexShrink: 0 });
       this.durTitle = sec(left, "VOTE LENGTH");
       const durRow = this.durRow = this.row(left, { flexWrap: "wrap", flexShrink: 0 });
@@ -1455,7 +1462,9 @@
     paintSettings() {
       const s = this.app.settings;
       const sm = s.mode === "survey", busy = sm ? this.app.surveyOpen(this.app.survey) : !!(this.app.poll && this.app.poll.phase !== "closed");
-      this.p(this.modeTabs, "value", s.mode);
+      const mp = this.modePending;
+      if (mp && (mp.v === s.mode || Date.now() - mp.at > 5000)) this.modePending = null;
+      this.p(this.modeTabs, "value", this.modePending ? this.modePending.v : s.mode);
       this.p(this.modeNote, "text", busy ? (sm ? "Close the survey to switch mode." : "Close the vote to switch mode.")
         : sm ? "Survey: open for hours, everyone answers at their own pace." : "Live: one question at a time, everyone together.");
       this.p(this.durTitle, "text", sm ? "SURVEY STAYS OPEN FOR" : "VOTE LENGTH");
