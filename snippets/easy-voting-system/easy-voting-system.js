@@ -45,6 +45,7 @@
   // Survey mode: open for hours, everyone answers at their own pace (space state keeps things for 24 hours at most)
   const SURVEY_HOURS = [1, 6, 12, 24];
   const MODE_NAMES = { live: "Live", survey: "Survey" };
+  const THANKS_MS = 15000; // the survey's thank-you page, after the last answer
   const MAX_CHOICES = 6;
   const MAX_QUESTIONS = 100;
   const WORLD_FILE = "evs_questions";
@@ -80,9 +81,20 @@
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
     { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves. With <b>admin-panel=\"everyone\"</b>, space admins can <b>REMOVE</b> anyone's access instead; it stays off if they rejoin.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session; <b>EXPORT RESULTS</b> gives them as CSV for a spreadsheet." },
     { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html." },
-    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• <b>mode</b>: live or survey (live). <b>survey-length</b>: 1, 6, 12 or 24 hours (24). <b>results-after-vote</b>, <b>results-at-close</b>: on or off (off).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
+    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• <b>mode</b>: live or survey (live). <b>survey-length</b>: 1, 6, 12 or 24 hours (24). <b>results-after-vote</b>, <b>results-at-close</b>: on or off (on).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
   ];
   /*EVS-GUIDE-END*/
+  // the info page: two sections a page when they fit the card, else one (size ~ characters, plus a line per bullet)
+  const GUIDE_PAGE_BUDGET = 1700; // VOTING + SURVEY MODE (1844) ran out of the card; KEEP + SETTINGS (1786) only just fitted
+  const guideSize = (g) => g.h.length + g.b.length + 60 * (g.b.split("\n").length + 1);
+  const guidePages = () => {
+    const pages = [];
+    for (let i = 0; i < GUIDE.length; i++) {
+      if (i + 1 < GUIDE.length && guideSize(GUIDE[i]) + guideSize(GUIDE[i + 1]) <= GUIDE_PAGE_BUDGET) { pages.push([i, i + 1]); i++; }
+      else pages.push([i]);
+    }
+    return pages;
+  };
 
   // ------------------------------------------------------------------------------------------------ small helpers
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -317,7 +329,8 @@
       try { await this.scene.SpaceStateDelete(path); } catch (e) { console.warn(LOG, "delete refused", path, e && e.code); }
     }
     setQuestions(list) { list = list.slice(0, MAX_QUESTIONS); this.fallbackQuestions = list; this.set("evs_q", JSON.stringify(list)); this.queueWorldSave(); }
-    setSettings(patch) { this.set("evs_set", JSON.stringify(Object.assign({}, this.settings, patch))); this.queueWorldSave(); }
+    // only what an admin chose is stored: everything else follows the snippet tag (and its defaults)
+    setSettings(patch) { this.set("evs_set", JSON.stringify(Object.assign({}, parseJson(this.pub.evs_set, {}) || {}, patch))); this.queueWorldSave(); }
     toast(msg) { try { if (this.scene.ShowToast) this.scene.ShowToast(msg, { timeout: 3 }); } catch (_) {} console.log(LOG, msg); }
 
     // ---------- start
@@ -334,8 +347,8 @@
         // survey mode: mode="survey", survey-length="1|6|12|24" (hours), results-after-vote / results-at-close="on"
         mode: /^survey$/i.test((this.attr("mode") || "").trim()) ? "survey" : "live",
         hours: SURVEY_HOURS.includes(parseInt(this.attr("survey-length"), 10)) ? parseInt(this.attr("survey-length"), 10) : 24,
-        resAfter: isOn(this.attr("results-after-vote"), false),
-        resClose: isOn(this.attr("results-at-close"), false),
+        resAfter: isOn(this.attr("results-after-vote"), true),
+        resClose: isOn(this.attr("results-at-close"), true),
       };
       this.debugAdmin = !!window.EVS_DEV_ALL_ADMINS;
       this.panelForAll = /^(everyone|all|everybody|on|true)$/i.test((this.attr("admin-panel") || "").trim());
@@ -523,7 +536,7 @@
       if (!this.canSaveWorld) return;
       clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(async () => {
-        const data = JSON.stringify({ v: 1, questions: this.questions, settings: this.settings });
+        const data = JSON.stringify({ v: 1, questions: this.questions, settings: parseJson(this.pub.evs_set, {}) || {} });
         if (data === this.lastWorldSave) return;
         try { await BS.PersistFileBridge.set(this.scene, WORLD_FILE, data); this.lastWorldSave = data; this.savedAt = Date.now(); this.queueRender(); }
         catch (e) { console.warn(LOG, "world file save failed", e); this.toast("Couldn't save the questions to the world: " + (e && e.message)); }
@@ -765,12 +778,11 @@
       const f = this.flow, sv = this.survey;
       if (!f) return;
       if (!sv || f.svid !== sv.id) { this.flow = null; return; }
-      if (f.stage === "done") { if (Date.now() - f.at >= 5000) this.flow = null; return; }
+      if (f.stage === "done") { if (Date.now() - f.at >= THANKS_MS) this.flow = null; return; }
       if (f.stage !== "after") return;
       const q = this.flowQuestion();
       const showRes = q && this.canSeeSurveyResults(sv, q.id) && this.myAnswers(sv)[q.id] >= 0;
       const last = f.i >= f.queue.length - 1;
-      if (last && showRes) return; // the last one's results stay up until the pop-up is closed
       if (Date.now() - f.at < (showRes ? 4000 : 1500)) return;
       if (last) {
         // every question answered: a thank-you for a few seconds
@@ -1093,9 +1105,9 @@
 
       // live strip
       const live = this.live = this.row(root, { marginLeft: "20px", marginRight: "20px", marginTop: "12px", paddingTop: "12px", paddingBottom: "12px", paddingLeft: "18px", paddingRight: "16px", backgroundColor: C.card, borderRadius: "14px", borderLeftWidth: "5px", borderLeftColor: "#00D9FF", height: "88px", flexShrink: 0 });
-      const liveText = this.ve(live, { flexGrow: 1, flexShrink: 1, minWidth: "0px", flexDirection: "column", justifyContent: "center", marginRight: "16px" });
+      const liveText = this.ve(live, { flexGrow: 1, flexShrink: 1, minWidth: "0px", flexDirection: "column", justifyContent: "center", marginRight: "28px", overflow: "hidden" });
       this.liveTitle = this.label(liveText, "", { fontSize: "18px", fontWeight: "bold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
-      this.liveSub = this.label(liveText, "", { fontSize: "14px", color: C.muted, marginTop: "4px" });
+      this.liveSub = this.label(liveText, "", { fontSize: "14px", color: C.muted, marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
       this.liveBar = new BS.UIKitProgressBar(this.panel, liveText);
       this.liveBar.size = "sm"; this.liveBar.value = 0; this.liveBar.style.marginTop = "8px";
       const lb = this.row(live, { flexShrink: 0 });
@@ -1559,11 +1571,12 @@
     }
     paintInfo() {
       const theme = (THEMES.find((t) => t.id === this.app.settings.theme) || THEMES[0]).hex;
-      const start = this.paintPager(this.infoPager, "info", GUIDE.length, 2);
+      const pages = guidePages();
+      const pg = pages[this.paintPager(this.infoPager, "info", pages.length, 1)] || [];
       const sec = (g) => g ? "<b><color=" + theme + ">" + g.h + "</color></b>\n" + g.b : "";
-      this.p(this.infoA, "text", sec(GUIDE[start]));
-      this.p(this.infoB, "text", sec(GUIDE[start + 1]));
-      this.p(this.infoB, "visible", !!GUIDE[start + 1]);
+      this.p(this.infoA, "text", sec(GUIDE[pg[0]]));
+      this.p(this.infoB, "text", sec(GUIDE[pg[1]]));
+      this.p(this.infoB, "visible", pg.length > 1);
     }
 
     // ---- modal: confirm / export / import

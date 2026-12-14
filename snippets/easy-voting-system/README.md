@@ -15,7 +15,7 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 
 ```html
 <bs-snippet name="vote" title="Easy Voting System"
-  description="Ask the room a question: a vote pops up in front of everyone (YES / NO or up to 6 answers), with a timer and animated result bars. Run it from the admin panel; space admins can give others access. Settings: position and rotation (x y z) place the admin stand. questions: one per line or split by ; with answers after | split by commas (no answers = YES / NO). questions-url: link to a text file, JSON file or Google Sheet CSV. duration: vote length in seconds, 0 = no limit (default 30). theme: cyan, blue, violet, pink, orange, gold, green or silver (default cyan). auto-result: on / off, show the bars when the timer runs out (default on). auto-end: on / off, end the vote once everyone has voted (default on). show-choices: on / off, admins see who voted what (default on). admin-panel: admins / everyone, who gets the admin panel (default admins). mode: live / survey; live asks one question at a time, survey stays open for hours and everyone answers at their own pace (default live). survey-length: 1, 6, 12 or 24 hours (default 24). results-after-vote: on / off, everyone sees a question's results once they have answered it (default off). results-at-close: on / off, everyone sees the results when the survey closes (default off)."
+  description="Ask the room a question: a vote pops up in front of everyone (YES / NO or up to 6 answers), with a timer and animated result bars. Run it from the admin panel; space admins can give others access. Settings: position and rotation (x y z) place the admin stand. questions: one per line or split by ; with answers after | split by commas (no answers = YES / NO). questions-url: link to a text file, JSON file or Google Sheet CSV. duration: vote length in seconds, 0 = no limit (default 30). theme: cyan, blue, violet, pink, orange, gold, green or silver (default cyan). auto-result: on / off, show the bars when the timer runs out (default on). auto-end: on / off, end the vote once everyone has voted (default on). show-choices: on / off, admins see who voted what (default on). admin-panel: admins / everyone, who gets the admin panel (default admins). mode: live / survey; live asks one question at a time, survey stays open for hours and everyone answers at their own pace (default live). survey-length: 1, 6, 12 or 24 hours (default 24). results-after-vote: on / off, everyone sees a question's results once they have answered it (default on). results-at-close: on / off, everyone sees the results when the survey closes (default on)."
   script="https://vanquish3r.github.io/altspace/snippets/easy-voting-system/easy-voting-system.js"
   single="true"
   position="0 0 3"
@@ -28,8 +28,8 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
   admin-panel="admins"
   mode="live"
   survey-length="24"
-  results-after-vote="off"
-  results-at-close="off"
+  results-after-vote="on"
+  results-at-close="on"
   questions="Is this your first time using the voting system?; Do you prefer mornings or evenings? | Mornings, Evenings; Which season do you like best? | Spring, Summer, Autumn, Winter; How do you usually join worlds? | VR headset, Desktop, Phone; Pick a colour for the next event's theme | Cyan, Violet, Pink, Orange, Gold, Green; Would you come to another event like this?"
   questions-url="">
   <bs-gizmo type="position" attribute="position" />
@@ -51,8 +51,8 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 | `show-choices` | `on` | Admins see who voted what on the VOTERS page (off: only who has voted). |
 | `mode` | `live` | `live`: one question at a time, everyone together. `survey`: the questions stay open for hours and everyone answers at their own pace. Admins can switch it in **Settings**. |
 | `survey-length` | `24` | How long a survey stays open: `1`, `6`, `12` or `24` hours (the room keeps its state for 24 hours at most). |
-| `results-after-vote` | `off` | Survey: everyone sees a question's results once they've answered it (off: admins only). |
-| `results-at-close` | `off` | Survey: everyone sees the results when the survey closes (off: admins only). |
+| `results-after-vote` | `on` | Survey: everyone sees a question's results once they've answered it (off: admins only). |
+| `results-at-close` | `on` | Survey: everyone sees the results when the survey closes (off: admins only). |
 
 The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** becomes **RESTART ALL**, which asks before starting again from question 1.
 
