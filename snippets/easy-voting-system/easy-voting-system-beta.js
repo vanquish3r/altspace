@@ -1124,7 +1124,7 @@
       }, "play");
       this.bStartAll = this.button(lb, "START ALL", "primary", "md", () => app.startAll(), "play");
       this.bCloseSv = this.button(lb, "CLOSE SURVEY", "outline", "md", () => this.confirm("Close the survey now?", "Nobody can answer after this. The results go to HISTORY.", "Close", () => app.closeSurvey()), "stop");
-      this.bExportSv = this.button(lb, "EXPORT RESULTS", "secondary", "md", () => this.openResultsExport(), "upload");
+      this.bExportSv = this.button(lb, "EXPORT", "secondary", "md", () => this.openResultsExport(), "upload");
       for (const b of [this.bNext, this.bEnd, this.bResult, this.bClose, this.bOpenSv, this.bStartAll, this.bCloseSv, this.bExportSv]) b.SetStyles({ marginLeft: "8px", alignSelf: "center", marginTop: "0px", marginBottom: "0px", flexShrink: 0 });
 
       // content
@@ -1682,6 +1682,8 @@
       const app = this.app;
       if (app.surveyMode) return this.paintSurveyLive();
       for (const b of [this.bOpenSv, this.bStartAll, this.bCloseSv, this.bExportSv]) this.p(b, "visible", false);
+      this.d(this.liveBar, true);
+      this.p(this.liveSub, "style.whiteSpace", "nowrap");
       const p = app.poll;
       const open = p && p.phase !== "closed";
       if (!open) {
@@ -1713,6 +1715,10 @@
     paintSurveyLive() {
       const app = this.app, sv = app.survey, open = app.surveyOpen(sv), player = this.isPlayer;
       if (!(sv && open)) this.p(this.liveSub, "style.color", C.muted);
+      // closed: no countdown bar, so the line underneath may take two lines and is shown in full
+      const wrap = !!sv && !open;
+      this.d(this.liveBar, !wrap);
+      this.p(this.liveSub, "style.whiteSpace", wrap ? "normal" : "nowrap");
       for (const b of [this.bNext, this.bEnd, this.bResult, this.bClose]) this.p(b, "visible", false);
       const mine = sv ? app.myAnswers(sv) : {};
       const todo = open ? sv.qs.filter((q) => mine[q.id] == null).length : 0;
