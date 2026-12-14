@@ -88,7 +88,7 @@
   ];
   /*EVS-GUIDE-END*/
   // the info page: two sections a page when they fit the card, else one (size ~ characters, plus a line per bullet)
-  const GUIDE_PAGE_BUDGET = 1700; // VOTING + SURVEY MODE (1844) ran out of the card; KEEP + SETTINGS (1786) only just fitted
+  const GUIDE_PAGE_BUDGET = 1600; // SETTINGS + ADD IT (1626) pushed the Ko-fi footer; QUESTIONS + KEEP (1510) fits
   const guideSize = (g) => g.h.length + g.b.length + 60 * (g.b.split("\n").length + 1);
   const guidePages = () => {
     const pages = [];
