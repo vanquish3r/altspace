@@ -1296,7 +1296,9 @@
       const app = this.app, p = app.poll;
       const open = p && p.phase !== "closed";
       if (!open) {
-        this.p(this.liveTitle, "text", p ? "Last vote: “" + p.q + "”" : "No vote running");
+        // stopped part-way through the list: show the question START NEXT will ask (after the last one, as before)
+        const n = app.nextInfo(), nq = p && !n.atEnd ? n.list[n.i] : null;
+        this.p(this.liveTitle, "text", nq ? "Next vote: “" + nq.text + "”" : p ? "Last vote: “" + p.q + "”" : "No vote running");
         this.p(this.liveSub, "text", app.questions.length ? app.questions.length + " questions ready  ·  " + durLabel(app.settings.dur) + " per vote  ·  press ASK or START NEXT" : "Add a question to start");
         this.p(this.liveBar, "value", 0);
       } else {
