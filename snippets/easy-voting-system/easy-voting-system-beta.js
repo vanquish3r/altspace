@@ -206,7 +206,7 @@
       this.worldInfo = null;
       this.saveTimer = null;
       this.lastWorldSave = "";
-      this.adminTab = "questions";
+      this.adminTab = "settings";
       this.pages = { questions: 0, access: 0, voters: 0, history: 0, info: 0 };
       this.editing = null;          // question editor draft
       this.modal = null;
@@ -1457,14 +1457,16 @@
         t.row = r;
         return t;
       };
-      this.tAuto = opt("Auto result", "Show the bars to everyone when the timer runs out.", "autoResult");
-      this.tEnd = opt("End when everyone has voted", "Stops the timer once everyone here has voted or skipped.", "autoEnd");
-      this.tShow = opt("Admins see who voted what", "Off: the VOTERS page only shows who has voted (and no EXPORT ANSWERS in a survey).", "showChoices");
-      this.tAfter = opt("Show results after voting", "Everyone sees a question's results once they've answered it. Off: admins only.", "resAfter");
-      this.tClose = opt("Show results when the survey closes", "Everyone can see the final results. Off: admins only.", "resClose");
-      const foot = this.row(v, { justifyContent: "space-between", marginTop: "10px", flexShrink: 0 });
-      this.storeLine = this.label(foot, "", { fontSize: "14px", color: C.muted, flexShrink: 1, minWidth: "0px", marginRight: "12px", whiteSpace: "normal" });
-      const reset = this.button(foot, "RESET TO TAG", "ghost", "sm", () => this.confirm("Reset the settings?", "Mode, lengths, theme and rules go back to what the snippet tag says. Questions stay.", "Reset", () => this.app.resetSettings()), "refresh");
+      this.tAuto = opt("Auto result", "Show the bars when the timer runs out.", "autoResult");
+      this.tEnd = opt("End when everyone has voted", "Stop the timer once everyone has voted.", "autoEnd");
+      this.tShow = opt("Admins see who voted what", "Off: VOTERS only shows who voted.", "showChoices");
+      this.tAfter = opt("Show results after voting", "Off: only admins see them.", "resAfter");
+      this.tClose = opt("Show results when it closes", "Off: only admins see them.", "resClose");
+      const foot = this.row(v, { marginTop: "10px", flexShrink: 0 });
+      this.storeLine = this.label(foot, "", { fontSize: "14px", color: C.muted, flexShrink: 1, minWidth: "0px", whiteSpace: "normal" });
+      // RESET TO TAG under the theme colours (in the footer it ran into the third rule)
+      const resetRow = this.row(left, { marginTop: "14px", flexShrink: 0 });
+      const reset = this.button(resetRow, "RESET TO TAG", "ghost", "sm", () => this.confirm("Reset the settings?", "Mode, lengths, theme and rules go back to what the snippet tag says. Questions stay.", "Reset", () => this.app.resetSettings()), "refresh");
       reset.SetStyles({ flexShrink: 0 });
       return v;
     }
@@ -1490,7 +1492,7 @@
       this.p(this.tShow, "checked", s.showChoices);
       const app = this.app;
       this.p(this.storeLine, "text", app.canSaveWorld
-        ? "✔ You own this world: questions and settings are saved with it for good" + (app.savedAt ? " (saved " + new Date(app.savedAt).toLocaleTimeString() + ")." : ".")
+        ? "✔ You own this world: questions and settings are saved for good" + (app.savedAt ? " (saved " + new Date(app.savedAt).toLocaleTimeString() + ")." : ".")
         : "Your changes last 24 hours. Only the world owner's edits are saved for good. Use EXPORT to keep a copy.");
     }
 
