@@ -961,7 +961,7 @@
       else if (mine != null || !open) page = mine != null && mine >= 0 && this.canSeeSurveyResults(sv, q.id) ? "res" : "wait";
       const num = sv.qs.findIndex((x) => x.id === q.id) + 1;
       this.vsText("evs.title", "QUESTION " + num + " OF " + sv.qs.length);
-      this.vsText("evs.q", q.q);
+      this.vsText("evs.q", f.stage === "done" ? "" : q.q); // the thank-you page has no question on it
       this.vs("evs.timeron", false);
       this.vsText("evs.timer", "");
       this.vs("evs.timerfill", 1);
