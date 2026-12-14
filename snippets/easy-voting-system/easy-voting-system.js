@@ -46,7 +46,9 @@
   const SURVEY_HOURS = [1, 6, 12, 24];
   const MODE_NAMES = { live: "Live", survey: "Survey" };
   const KOFI_URL = "https://ko-fi.com/vanquish3r";
-  const THANKS_MS = 15000; // the survey's thank-you page, after the last answer
+  const THANKS_MS = 15000;
+  const HIST_MAX = 100;        // results kept in HISTORY
+  const PART_CHARS = 5000;     // a space state value is capped at 16 KB: longer JSON goes in parts (3 bytes a character at most) // the survey's thank-you page, after the last answer
   const MAX_CHOICES = 6;
   const MAX_QUESTIONS = 100;
   const WORLD_FILE = "evs_questions";
@@ -75,14 +77,14 @@
   /*EVS-GUIDE-START*/
   const GUIDE = [
     { h: "WHAT IT'S FOR", b: "Ask everyone in the room a question and see the answer in seconds. A vote pops up in front of every player, they tap an answer, and the results grow as bars. YES / NO questions or up to 6 answers of your own." },
-    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it (or everyone, with <b>admin-panel=\"everyone\"</b>).\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. After the last question, START NEXT becomes RESTART ALL, which asks before starting again from question 1. The last question's results close by themselves 30 seconds after they show.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone (with <b>Auto result</b> on, they show by themselves when the timer runs out). <b>CLOSE</b> fades the vote away." },
+    { h: "RUN A VOTE", b: "• The <b>admin panel</b> stands where the snippet is placed. Only space admins, and people they give access to, can see it (or everyone, with <b>admin-panel=\"everyone\"</b>).\n• Press <b>ASK</b> next to a question, or <b>START NEXT</b> to go down the list. After the last question, START NEXT becomes RESTART ALL, which asks before starting again from question 1. When START NEXT gets to the last question, its results close by themselves 30 seconds after they show.\n• <b>END VOTE</b> stops voting early. <b>SHOW RESULT</b> shows the bars to everyone (with <b>Auto result</b> on, they show by themselves when the timer runs out). <b>CLOSE</b> fades the vote away." },
     { h: "VOTING", b: "• Tap <b>YES</b> or <b>NO</b>, or one of the answers. Everyone gets one vote per question.\n• Then you'll see <b>Vote received</b> and <b>Waiting for results...</b> until the results are shown.\n• Admins vote too, and can <b>SKIP</b> on their own pop-up.\n• Joined late? You get the vote that's running, with the time that's left.\n• On a flat screen the pop-up sits in the bottom-right corner; in VR it follows you, and waits beside the admin panel while an admin stands there." },
-    { h: "SURVEY MODE", b: "• Pick <b>Survey</b> in <b>Settings</b> to leave the questions open for 1, 6, 12 or 24 hours. Everyone sees the stand and answers at their own pace: <b>START ALL</b>, or <b>ANSWER</b> next to one question.\n• Admins press <b>OPEN SURVEY</b>. The countdown is on the stand; at 0:00:00 the survey closes and its results go to <b>HISTORY</b>. <b>CLOSE SURVEY</b> ends it early.\n• The questions are locked while it's open. One answer per question (or <b>SKIP</b>), and you can come back to finish before it closes. The countdown turns amber in the last hour.\n• Admins always see the results. <b>Show results after voting</b> and <b>Show results when the survey closes</b> let everyone see them too." },
+    { h: "SURVEY MODE", b: "• Pick <b>Survey</b> in <b>Settings</b> to leave the questions open for 1, 6, 12 or 24 hours. Everyone sees the stand and answers at their own pace: <b>START ALL</b>, or <b>ANSWER</b> next to one question.\n• Admins press <b>OPEN SURVEY</b>. The countdown is on the stand; at 0:00:00 the survey closes and its results go to <b>HISTORY</b>. <b>CLOSE SURVEY</b> ends it early.\n• The questions are locked while it's open. One answer per question (or <b>SKIP</b>), and you can come back to finish before it closes. The countdown turns amber in the last hour.\n• Admins see each person's answers on <b>VOTERS</b> (the arrows) and copy them with <b>EXPORT ANSWERS</b>.\n• Admins always see the results. <b>Show results after voting</b> and <b>Show results when the survey closes</b> let everyone see them too." },
     { h: "QUESTIONS", b: "• <b>+ ADD QUESTION</b>, then type it in. Pick <b>YES / NO</b> or <b>CUSTOM</b> with 2 to 6 answers.\n• Move questions up and down, edit them or delete them. The one being asked is locked until it's closed.\n• Each question's badge shows the votes it got last time it was asked. <b>CLEAR HISTORY</b> resets them.\n• <b>CLEAR ALL</b> removes every question but the live one. <b>FROM TAG</b> loads the questions in the snippet tag again." },
     { h: "KEEP YOUR QUESTIONS", b: "• The <b>world owner</b>'s questions and settings are saved with the world for good.\n• Anyone else's edits last 24 hours, like all room state.\n• <b>EXPORT</b> gives you a code with all your questions. Paste it in <b>IMPORT</b>, or put it in the snippet tag: <b>questions=\"...\"</b>.\n• Or keep them online: <b>questions-url=\"...\"</b> takes a link to a text file, a JSON file or a Google Sheet published as CSV (question in column A, answers in B to G)." },
     { h: "SETTINGS", b: "• <b>Vote length:</b> 15 s, 30 s, 1 min, 2 min, 5 min or no limit.\n• <b>Theme colour:</b> 8 colours for the pop-up and the panel, the same for everyone.\n• Rules, all on to start: <b>Auto result</b>, <b>End when everyone has voted</b>, <b>Admins see who voted what</b>.\n• <b>ACCESS</b> lists everyone here. Space admins can give or take admin access; it ends when that person leaves. With <b>admin-panel=\"everyone\"</b>, space admins can <b>REMOVE</b> anyone's access instead; it stays off if they rejoin.\n• <b>VOTERS</b> shows who has voted. <b>HISTORY</b> keeps the results of this session; <b>EXPORT RESULTS</b> gives them as CSV for a spreadsheet." },
     { h: "ADD IT TO YOUR WORLD", b: "• <b>Unity:</b> make an empty GameObject at 0, 0, 0, choose <b>Add Component > BS > Snippet</b>, type <b>vote</b> in the <b>Slug</b> field and press Enter. Then set <b>Position</b> and <b>Rotation</b>.\n• <b>HTML:</b> copy the <noparse><bs-snippet></noparse> tag from <b>altvr.app/api/snippets/vote</b> (or <b>github.com/vanquish3r/altspace</b>) into the <noparse><body></noparse> of Assets/WebRoot/index.html." },
-    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• <b>mode</b>: live or survey (live). <b>survey-length</b>: 1, 6, 12 or 24 hours (24). <b>results-after-vote</b>, <b>results-at-close</b>: on or off (on).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world." },
+    { h: "SNIPPET TAG SETTINGS", b: "• <b>position</b>, <b>rotation</b>: where the admin stand goes (x y z).\n• <b>questions</b>, <b>questions-url</b>: the questions to start with.\n• <b>duration</b>: vote length in seconds, 0 for no limit (30).\n• <b>theme</b>: cyan, blue, violet, pink, orange, gold, green or silver (cyan).\n• <b>auto-result</b>, <b>auto-end</b>, <b>show-choices</b>: the three rules, on or off (on).\n• <b>admin-panel</b>: admins or everyone (admins).\n• <b>mode</b>: live or survey (live). <b>survey-length</b>: 1, 6, 12 or 24 hours (24). <b>results-after-vote</b>, <b>results-at-close</b>: on or off (on).\n• Admins can change the rules, length and theme in <b>Settings</b>; the world owner's choices are saved with the world. <b>RESET TO TAG</b> goes back to the tag's." },
   ];
   /*EVS-GUIDE-END*/
   // the info page: two sections a page when they fit the card, else one (size ~ characters, plus a line per bullet)
@@ -211,7 +213,30 @@
 
     // ---------- shared state readers
     get pub() { return (this.scene.spaceStateJson && this.scene.spaceStateJson.public) || {}; }
-    get questions() { return parseJson(this.pub.evs_q, null) || this.fallbackQuestions || []; }
+    // A long value is kept in parts: <key> holds the first, <key>_p1, _p2 ... the rest, <key>_n how many there are.
+    readBig(key, fb) {
+      const n = parseInt(this.pub[key + "_n"], 10);
+      if (!(n > 1)) return parseJson(this.pub[key], fb);
+      let text = "";
+      for (let i = 0; i < n; i++) {
+        const part = this.pub[i ? key + "_p" + i : key];
+        if (typeof part !== "string") return fb; // still arriving
+        text += part;
+      }
+      return parseJson(text, fb);
+    }
+    async writeBig(key, value) {
+      const text = JSON.stringify(value), parts = [];
+      for (let i = 0; i < text.length; i += PART_CHARS) parts.push(text.slice(i, i + PART_CHARS));
+      if (!parts.length) parts.push("");
+      const old = parseInt(this.pub[key + "_n"], 10) || 1;
+      let ok = true;
+      for (let i = parts.length - 1; i >= 0; i--) ok = (await this.set(i ? key + "_p" + i : key, parts[i])) && ok;
+      if (parts.length > 1) await this.set(key + "_n", String(parts.length)); else if (this.pub[key + "_n"] != null) this.del(key + "_n");
+      for (let i = parts.length; i < old; i++) this.del(key + "_p" + i);
+      return ok;
+    }
+    get questions() { return this.readBig("evs_q", null) || this.fallbackQuestions || []; }
     get settings() {
       const s = parseJson(this.pub.evs_set, {}) || {};
       return {
@@ -228,7 +253,7 @@
     }
     get surveyMode() { return this.settings.mode === "survey"; }
     get poll() { return parseJson(this.pub.evs_poll, null); }
-    get history() { return parseJson(this.pub.evs_hist, []) || []; }
+    get history() { return this.readBig("evs_hist", []) || []; }
     get grants() {
       const g = {};
       for (const [k, v] of Object.entries(this.pub)) {
@@ -259,9 +284,24 @@
       return out;
     }
     // ---------- survey (evs_sv: the open survey, with a copy of its questions; evs_s.<survey>.<user>: that person's answers)
-    get survey() { return parseJson(this.pub.evs_sv, null); }
-    surveyOpen(sv) { return !!sv && !sv.closed && Date.now() < sv.endsAt; }
-    surveyLeft(sv) { return sv ? Math.max(0, (sv.endsAt - Date.now()) / 1000) : 0; }
+    get survey() {
+      const sv = parseJson(this.pub.evs_sv, null);
+      if (!sv) return null;
+      if (!sv.qs) { const qs = this.readBig("evs_svq", null); if (!qs || qs.id !== sv.id) return null; sv.qs = qs.qs; }
+      return sv;
+    }
+    // Clocks differ between devices: a device that saw the survey open counts from then; one that joined later uses
+    // the opener's end time as it is.
+    clockOffset(sv) {
+      if (!sv) return 0;
+      const m = this.local.svOffset || (this.local.svOffset = new Map());
+      if (!m.has(sv.id)) { const d = Date.now() - sv.startedAt; m.set(sv.id, this.stateReady && Math.abs(d) < 120000 ? d : 0); }
+      return m.get(sv.id);
+    }
+    toOpener(t) { return t - this.clockOffset(this.survey); }
+    surveyEnd(sv) { return sv.endsAt + this.clockOffset(sv); }
+    surveyOpen(sv) { return !!sv && !sv.closed && Date.now() < this.surveyEnd(sv); }
+    surveyLeft(sv) { return sv && !sv.closed ? Math.max(0, (this.surveyEnd(sv) - Date.now()) / 1000) : 0; }
     surveyAnswers(sv) {
       const out = [];
       if (!sv) return out;
@@ -317,20 +357,21 @@
     async set(path, value) {
       // right after joining the room isn't connected yet: wait for it (up to 20 s) instead of losing the write
       for (let tries = 0; ; tries++) {
-        try { await this.scene.SpaceStateSet(path, value); return; }
+        try { await this.scene.SpaceStateSet(path, value); return true; }
         catch (e) {
           const code = e && (e.code || e.message);
           if (code === "not_connected" && tries < 20) { await sleep(1000); continue; }
           console.warn(LOG, "write refused", path, code); this.toast("Couldn't save that change (" + ((e && e.code) || "error") + ")");
-          return;
+          return false;
         }
       }
     }
     async del(path) {
       try { await this.scene.SpaceStateDelete(path); } catch (e) { console.warn(LOG, "delete refused", path, e && e.code); }
     }
-    setQuestions(list) { list = list.slice(0, MAX_QUESTIONS); this.fallbackQuestions = list; this.set("evs_q", JSON.stringify(list)); this.queueWorldSave(); }
+    setQuestions(list) { list = list.slice(0, MAX_QUESTIONS); this.fallbackQuestions = list; this.writeBig("evs_q", list); this.queueWorldSave(); }
     // only what an admin chose is stored: everything else follows the snippet tag (and its defaults)
+    resetSettings() { if (this.amAdmin) { this.set("evs_set", "{}"); this.queueWorldSave(); this.toast("Settings are back to the snippet tag's"); } }
     setSettings(patch) { this.set("evs_set", JSON.stringify(Object.assign({}, parseJson(this.pub.evs_set, {}) || {}, patch))); this.queueWorldSave(); }
     toast(msg) { try { if (this.scene.ShowToast) this.scene.ShowToast(msg, { timeout: 3 }); } catch (_) {} console.log(LOG, msg); }
 
@@ -445,6 +486,7 @@
             minWidth: "0px", minHeight: "0px", display: "none" });
           b.OnClick(() => {
             this.vs("evs.tap", String(++this.taps));
+            console.log(LOG, "click sent", name, this.taps); // a press with no click sound: this line says whether the page sent it
             try { fn(); } catch (e) { console.error(LOG, e); }
           });
           try {
@@ -496,7 +538,7 @@
 
     // Questions come from (first that has any): the room's state, the world file, questions-url, questions="", samples.
     async ensureQuestions(force) {
-      if (!force && parseJson(this.pub.evs_q, null)) return;
+      if (!force && this.readBig("evs_q", null)) return;
       let list = [], from = "";
       if (!force) {
         const saved = await this.loadWorldFile();
@@ -517,9 +559,9 @@
       if (!list.length && !force) { list = SAMPLE_QUESTIONS.map(normQuestion); from = "samples"; }
       if (force && !list.length) { this.toast("The snippet tag has no questions or questions-url"); return; }
       this.fallbackQuestions = list;
-      if (this.amAdmin && (force || !parseJson(this.pub.evs_q, null))) {
+      if (this.amAdmin && (force || !this.readBig("evs_q", null))) {
         if (force) { const live = this.liveQuestionId(); const keep = this.questions.find((q) => q.id === live); if (keep && !list.some((q) => q.text === keep.text)) list.unshift(keep); }
-        this.set("evs_q", JSON.stringify(list.slice(0, MAX_QUESTIONS)));
+        this.writeBig("evs_q", list.slice(0, MAX_QUESTIONS));
         if (force) this.toast("Loaded " + list.length + " questions from the " + from);
       }
       console.log(LOG, "questions from", from, list.length);
@@ -610,7 +652,7 @@
     }
 
     // ---------- admin actions
-    async askQuestion(q) {
+    async askQuestion(q, seq) {
       if (!this.amAdmin || !q) return;
       const prev = this.poll;
       if (prev) this.pushHistory(prev);
@@ -618,7 +660,7 @@
       const poll = {
         id: newId("p"), qid: q.id, q: q.text, choices: isYesNo(q) ? [] : q.choices.slice(),
         dur: s.dur, startedAt: now, endsAt: s.dur ? now + s.dur * 1000 : 0, ended: false, phase: "vote",
-        num: this.questions.findIndex((x) => x.id === q.id) + 1, of: this.questions.length,
+        num: this.questions.findIndex((x) => x.id === q.id) + 1, of: this.questions.length, seq: !!seq,
       };
       this.set("evs_poll", JSON.stringify(poll));
       this.purgeVotes(poll.id);
@@ -638,10 +680,10 @@
       if (!n.list.length) return this.toast("Add a question first");
       // after the last question, START NEXT (now RESTART ALL) asks before going round again from the first
       if (n.atEnd) {
-        const restart = () => this.askQuestion(n.list[0]);
+        const restart = () => this.askQuestion(n.list[0], true);
         return confirmRestart ? confirmRestart(restart) : restart();
       }
-      this.askQuestion(n.list[Math.min(n.i, n.list.length - 1)]);
+      this.askQuestion(n.list[Math.min(n.i, n.list.length - 1)], true);
     }
     patchPoll(patch) { const p = this.poll; if (p) this.set("evs_poll", JSON.stringify(Object.assign({}, p, patch))); }
     endVote() { const p = this.poll; if (p && p.phase === "vote" && !p.ended) this.patchPoll({ ended: true, endsAt: Date.now() }); }
@@ -653,7 +695,7 @@
       if (h.some((x) => x.id === p.id)) return;
       const r = this.results(p);
       h.unshift({ id: p.id, qid: p.qid, q: p.q, choices: r.choices, counts: r.counts, total: r.total, at: Date.now() });
-      this.set("evs_hist", JSON.stringify(h.slice(0, 20)));
+      this.writeBig("evs_hist", h.slice(0, HIST_MAX));
     }
     // Votes are one key each (evs_v.<poll>.<user>); a prefix delete is refused, so old polls' votes go one by one and
     // the room's state doesn't keep growing through an event.
@@ -664,7 +706,7 @@
     // CLEAR HISTORY: the results list, and with it the last closed vote (its "Last vote" line, its stored votes, and
     // START NEXT begins at the first question again)
     clearHistory() {
-      this.set("evs_hist", "[]");
+      this.writeBig("evs_hist", []);
       const p = this.poll;
       if (p && p.phase === "closed") { this.del("evs_poll"); this.purgeVotes(null); }
     }
@@ -713,14 +755,20 @@
         qs: list.map((q) => ({ id: q.id, q: q.text, choices: isYesNo(q) ? [] : q.choices.slice() })) };
       for (const k of Object.keys(this.pub)) if (k.startsWith("evs_s.")) this.del(k); // the last survey's answers
       this.flow = null;
-      this.set("evs_sv", JSON.stringify(sv));
+      const { qs, ...meta } = sv;
+      this.writeBig("evs_svq", { id: sv.id, qs }).then(() => this.set("evs_sv", JSON.stringify(meta)));
     }
     // CLOSE SURVEY, or the countdown reaching 0 (whichever admin client sees it first; closing twice is harmless)
-    closeSurvey() {
+    // CLOSE SURVEY (admins), or the countdown reaching 0 (anyone here: an admin's client at once, everyone else's after a
+    // few seconds, so it closes and its results reach HISTORY with no admin in the room; doing it twice is harmless)
+    closeSurvey(auto) {
       const sv = this.survey;
-      if (!sv || sv.closed || !this.amAdmin) return;
+      if (!sv || sv.closed) return;
+      if (auto ? Date.now() < this.surveyEnd(sv) : !this.amAdmin) return;
       this.pushSurveyHistory(sv);
-      this.set("evs_sv", JSON.stringify(Object.assign({}, sv, { closed: true, endsAt: Math.min(sv.endsAt, Date.now()) })));
+      const { qs, ...meta } = sv;
+      if (!this.readBig("evs_svq", null)) meta.qs = qs; // a survey opened before the questions had their own value
+      this.set("evs_sv", JSON.stringify(Object.assign(meta, { closed: true, endsAt: Math.min(sv.endsAt, this.toOpener(Date.now())) })));
     }
     pushSurveyHistory(sv) {
       const h = this.history, at = Date.now();
@@ -730,7 +778,7 @@
         const r = this.surveyResults(sv, q.id);
         h.unshift({ id, qid: q.id, q: q.q, choices: r.choices, counts: r.counts, total: r.total, at });
       }
-      this.set("evs_hist", JSON.stringify(h.slice(0, Math.max(20, sv.qs.length))));
+      this.writeBig("evs_hist", h.slice(0, Math.max(HIST_MAX, sv.qs.length)));
     }
     // the pop-up, for this player only: START ALL (every question not answered yet), ANSWER (one), RESULTS (one)
     startAll() {
@@ -769,7 +817,14 @@
       if (mine[q.id] != null) return; // one answer per question
       mine[q.id] = choice;
       this.local.sa.set(sv.id + "." + q.id, choice);
-      this.set("evs_s." + sv.id + "." + safeKey(me.uid), JSON.stringify({ u: me.uid, n: me.name || "", a: mine }));
+      // not saved (the room refused it): the answer is taken back so it can be given again
+      this.set("evs_s." + sv.id + "." + safeKey(me.uid), JSON.stringify({ u: me.uid, n: me.name || "", a: mine })).then((ok) => {
+        if (ok) return;
+        this.local.sa.delete(sv.id + "." + q.id);
+        if (this.flow === f && f.queue[f.i] === q.id) { f.stage = "vote"; f.at = Date.now(); }
+        this.toast("Your answer wasn't saved. Please answer again.");
+        this.queueRender();
+      });
       f.stage = "after"; f.at = Date.now();
       this.queueRender();
     }
@@ -796,13 +851,16 @@
       while (f.i < f.queue.length && mine[f.queue[f.i]] != null) f.i++; // answered somewhere else meanwhile
       if (f.i >= f.queue.length || !this.surveyOpen(sv)) this.flow = null;
     }
+    autoCloseSurvey(sv) {
+      if (!sv || sv.closed || this.surveyClosing || Date.now() < this.surveyEnd(sv)) return;
+      if (this.closeWait == null) this.closeWait = 2000 + Math.random() * 6000;
+      if (!this.amAdmin && Date.now() - this.surveyEnd(sv) < this.closeWait) return;
+      this.surveyClosing = true;
+      setTimeout(() => { this.surveyClosing = false; }, 5000);
+      this.closeSurvey(true);
+    }
     surveyTick() {
       const sv = this.survey;
-      if (sv && !sv.closed && Date.now() >= sv.endsAt && this.amAdmin && !this.surveyClosing) {
-        this.surveyClosing = true;
-        setTimeout(() => { this.surveyClosing = false; }, 5000);
-        this.closeSurvey();
-      }
       this.flowTick();
       this.surveyNotices(sv);
       this.renderHud();
@@ -823,7 +881,7 @@
       // admins: the results only last as long as the room's state (24 hours), so export them
       if (!this.surveyOpen(sv) && this.amAdmin && !seen.has("x." + sv.id)) {
         seen.add("x." + sv.id);
-        if (Date.now() - sv.endsAt < 60000) this.toast("The survey has closed. Export the results from HISTORY: the room keeps them for 24 hours.");
+        if (Date.now() - this.surveyEnd(sv) < 60000) this.toast("The survey has closed. Export the results from HISTORY: the room keeps them for 24 hours.");
       }
     }
 
@@ -847,6 +905,8 @@
       setTimeout(() => { this.renderQueued = false; try { this.render(); } catch (e) { console.error(LOG, e); } }, 30);
     }
     tick() {
+      // a survey that ran out is closed whichever mode the panel is in now (its results go to HISTORY)
+      if (this.stateReady) this.autoCloseSurvey(this.survey);
       if (this.surveyMode) { if (this.stateReady) this.surveyTick(); return; }
       const p = this.poll;
       if (p && !this.local.pollSeenAt.has(p.id) && this.stateReady) this.local.pollSeenAt.set(p.id, Date.now() - Math.max(0, Math.min(Date.now() - p.startedAt, 1500)));
@@ -856,7 +916,7 @@
     // the last question's results close by themselves 30 s after they show (timed on this device, by whichever admin
     // client gets there first; closing twice is harmless)
     autoCloseLast(p) {
-      if (!p || p.phase === "closed" || !this.amAdmin || !this.nextInfo().atEnd) return;
+      if (!p || p.phase === "closed" || !p.seq || !this.amAdmin || !this.nextInfo().atEnd) return; // asked with START NEXT
       const showing = p.phase === "result" || (this.pollTiming(p).expired && this.settings.autoResult);
       if (!showing) return;
       const seen = this.local.resultsSeenAt || (this.local.resultsSeenAt = new Map());
@@ -1383,10 +1443,13 @@
       };
       this.tAuto = opt("Auto result", "Show the bars to everyone when the timer runs out.", "autoResult");
       this.tEnd = opt("End when everyone has voted", "Stops the timer once everyone here has voted or skipped.", "autoEnd");
-      this.tShow = opt("Admins see who voted what", "Off: the VOTERS page only shows who has voted.", "showChoices");
+      this.tShow = opt("Admins see who voted what", "Off: the VOTERS page only shows who has voted (and no EXPORT ANSWERS in a survey).", "showChoices");
       this.tAfter = opt("Show results after voting", "Everyone sees a question's results once they've answered it. Off: admins only.", "resAfter");
       this.tClose = opt("Show results when the survey closes", "Everyone can see the final results. Off: admins only.", "resClose");
-      this.storeLine = this.label(v, "", { fontSize: "14px", color: C.muted, marginTop: "10px", flexShrink: 0 });
+      const foot = this.row(v, { justifyContent: "space-between", marginTop: "10px", flexShrink: 0 });
+      this.storeLine = this.label(foot, "", { fontSize: "14px", color: C.muted, flexShrink: 1, minWidth: "0px", marginRight: "12px", whiteSpace: "normal" });
+      const reset = this.button(foot, "RESET TO TAG", "ghost", "sm", () => this.confirm("Reset the settings?", "Mode, lengths, theme and rules go back to what the snippet tag says. Questions stay.", "Reset", () => this.app.resetSettings()), "refresh");
+      reset.SetStyles({ flexShrink: 0 });
       return v;
     }
     paintSettings() {
@@ -1398,7 +1461,7 @@
       this.p(this.durTitle, "text", sm ? "SURVEY STAYS OPEN FOR" : "VOTE LENGTH");
       this.d(this.durRow, !sm); this.d(this.hrRow, sm);
       this.hrBtns.forEach((h) => this.p(h.b, "selected", h.h === s.hours));
-      this.d(this.tAuto.row, !sm); this.d(this.tEnd.row, !sm); this.d(this.tShow.row, !sm);
+      this.d(this.tAuto.row, !sm); this.d(this.tEnd.row, !sm); this.d(this.tShow.row, true);
       this.d(this.tAfter.row, sm); this.d(this.tClose.row, sm);
       this.p(this.tAfter, "checked", s.resAfter);
       this.p(this.tClose, "checked", s.resClose);
@@ -1465,6 +1528,13 @@
     buildVoters() {
       const v = this.ve(this.body, { flexDirection: "column", flexGrow: 1 });
       this.vtHead = this.label(v, "", { fontSize: "15px", color: C.muted, marginBottom: "10px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+      // survey: one question at a time (or all of them), and the answers person by person as CSV
+      const vq = this.vtQ = this.row(v, { marginBottom: "10px", flexShrink: 0 });
+      this.iconBtn(vq, "chevron-left", () => { this.app.pages.vq = (this.app.pages.vq || 0) - 1; this.paint(); }, "secondary");
+      this.vtQLabel = this.label(vq, "", { flexGrow: 1, flexShrink: 1, minWidth: "0px", fontSize: "16px", fontWeight: "bold", marginLeft: "10px", marginRight: "10px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+      this.iconBtn(vq, "chevron-right", () => { this.app.pages.vq = (this.app.pages.vq || 0) + 1; this.paint(); }, "secondary");
+      this.vtExport = this.button(vq, "EXPORT ANSWERS", "secondary", "sm", () => this.openAnswersExport(), "upload");
+      this.vtExport.SetStyles({ marginLeft: "10px", flexShrink: 0 });
       const grid = this.ve(v, { flexDirection: "row", flexWrap: "wrap" });
       this.vtRows = [];
       for (let i = 0; i < 10; i++) {
@@ -1478,6 +1548,7 @@
       return v;
     }
     paintVoters() {
+      this.d(this.vtQ, this.app.surveyMode);
       if (this.app.surveyMode) return this.paintSurveyVoters();
       const app = this.app, p = app.poll, show = app.settings.showChoices;
       const votes = p ? app.votesFor(p.id) : [];
@@ -1501,13 +1572,36 @@
       });
     }
 
-    // survey: everyone who has answered so far, with how many questions each
+    // survey: everyone who has answered so far, with how many questions each ("All questions"), or one question's
+    // answers person by person (the arrows; only "answered" when Admins see who voted what is off)
     paintSurveyVoters() {
-      const app = this.app, sv = app.survey;
+      const app = this.app, sv = app.survey, show = app.settings.showChoices;
       const rows = sv ? app.surveyAnswers(sv) : [];
       const here = new Set(app.users.map((u) => u.uid));
-      const people = rows.map((x) => ({ name: (x.n || "Someone") + (here.has(x.u) ? "" : " (left)"), n: Object.values(x.a).filter((c) => c != null).length }));
+      const nq = sv ? sv.qs.length : 0;
+      app.pages.vq = clamp(app.pages.vq || 0, 0, nq); // 0: all questions, 1..n: that question
+      const q = app.pages.vq > 0 ? sv.qs[app.pages.vq - 1] : null;
+      const r = q ? app.surveyResults(sv, q.id) : null;
+      this.p(this.vtQLabel, "text", !sv ? "" : q ? "Q" + app.pages.vq + " of " + nq + ":  " + q.q : "All questions  ·  use the arrows to see each one");
+      this.p(this.vtExport, "visible", !!sv && rows.length > 0 && show);
+      const people = rows.map((x) => {
+        const c = q ? x.a[q.id] : null;
+        return { name: (x.n || "Someone") + (here.has(x.u) ? "" : " (left)"), n: Object.values(x.a).filter((v) => v != null).length, c };
+      }).filter((x) => !q || x.c != null);
       people.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+      if (q) {
+        this.p(this.vtHead, "text", people.length + (people.length === 1 ? " answer" : " answers") + (show ? "" : "  ·  answers hidden (Settings)"));
+        const start = this.paintPager(this.vtPager, "voters", people.length, 10);
+        this.vtRows.forEach((row, i) => {
+          const x = people[start + i];
+          this.p(row.cell, "visible", !!x);
+          if (!x) return;
+          this.p(row.name, "text", x.name);
+          this.p(row.st, "text", x.c === -1 ? "skipped" : show ? "✔ " + (r.choices[x.c] || "?") : "✔ answered");
+          this.p(row.st, "style.color", x.c === -1 ? C.muted : C.good);
+        });
+        return;
+      }
       this.p(this.vtHead, "text", sv ? "Survey  ·  " + people.length + (people.length === 1 ? " person has" : " people have") + " answered" + (app.surveyOpen(sv) ? "" : "  ·  closed") : "No survey yet. Open one from the top bar.");
       const start = this.paintPager(this.vtPager, "voters", people.length, 10);
       this.vtRows.forEach((row, i) => {
@@ -1639,6 +1733,24 @@
       this.showModal({
         title: "Export results", message: h.length + " results, oldest first, as CSV. Copy it and paste it into a spreadsheet, or save it as a .csv file.",
         field: true, value: csv, readOnly: true, okText: "COPY", altText: "Close", ok: () => this.app.copyToClipboard(csv),
+      });
+    }
+    // survey answers person by person: one row each, one column a question
+    openAnswersExport() {
+      const app = this.app, sv = app.survey;
+      if (!sv || !app.settings.showChoices) return;
+      const cell = (v) => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+      const lines = [["Name"].concat(sv.qs.map((q) => q.q)).map(cell).join(",")];
+      for (const x of app.surveyAnswers(sv)) {
+        lines.push([x.n || "Someone"].concat(sv.qs.map((q) => {
+          const c = x.a[q.id], ch = q.choices && q.choices.length >= 2 ? q.choices : ["YES", "NO"];
+          return c == null ? "" : c === -1 ? "(skipped)" : ch[c] || "";
+        })).map(cell).join(","));
+      }
+      const csv = lines.join("\n");
+      this.showModal({
+        title: "Export answers", message: (lines.length - 1) + " people, one row each, as CSV. Copy it and paste it into a spreadsheet.",
+        field: true, value: csv, readOnly: true, okText: "COPY", altText: "Close", ok: () => app.copyToClipboard(csv),
       });
     }
     openImport() {

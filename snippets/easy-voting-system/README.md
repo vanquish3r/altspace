@@ -53,12 +53,12 @@ Add this inside `<body>` (between `<!-- snippet section -->` and `<!-- end snipp
 | `survey-length` | `24` | How long a survey stays open: `1`, `6`, `12` or `24` hours (the room keeps its state for 24 hours at most). |
 | `results-after-vote` | `on` | Survey: everyone sees a question's results once they've answered it (off: admins only). |
 | `results-at-close` | `on` | Survey: everyone sees the results when the survey closes (off: admins only). |
+| `questions` | | Questions to start with (see below). |
+| `questions-url` | | A link to a text file, a JSON file, or a Google Sheet published as CSV (question in column A, answers in B to G). |
 
 The three rules are only where a room starts: admins can change them in **Settings**, and the world owner's choice is saved with the world. After the last question, **START NEXT** becomes **RESTART ALL**, which asks before starting again from question 1.
 
-**Survey mode:** admins press **OPEN SURVEY** and a countdown starts on the stand. Everyone sees the stand (questions and info only) and answers at their own pace with **START ALL** or **ANSWER**; anyone can **SKIP**. The questions are locked while it's open. At 0:00:00, or with **CLOSE SURVEY**, the results go to **HISTORY**: export them there, because the room keeps them for 24 hours.
-| `questions` | | Questions to start with (see below). |
-| `questions-url` | | A link to a text file, a JSON file, or a Google Sheet published as CSV (question in column A, answers in B to G). |
+**Survey mode:** admins press **OPEN SURVEY** and a countdown starts on the stand. Everyone sees the stand (questions and info only) and answers at their own pace with **START ALL** or **ANSWER**; anyone can **SKIP**. The questions are locked while it's open. At 0:00:00, or with **CLOSE SURVEY**, the results go to **HISTORY**: export them there, because the room keeps them for 24 hours. Admins can see each person's answers on **VOTERS** (the arrows) and copy them all with **EXPORT ANSWERS**. **RESET TO TAG** in **Settings** goes back to the snippet tag's settings.
 
 ### Writing questions
 
