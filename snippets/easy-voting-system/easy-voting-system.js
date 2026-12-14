@@ -951,11 +951,12 @@
       const mine = visible ? this.myVote(p) : null;
       const showRes = visible && (p.phase === "result" || (t.expired && s.autoResult));
       if (visible) {
-        // someone who never saw this vote open (joined while its results or "time's up" were showing) doesn't get
-        // that pop-up: theirs starts with the next question. A vote still open pops up as usual, with the time left.
+        // someone who didn't see this vote open in this visit (joined or rejoined while its results or "time's up"
+        // were showing) doesn't get that pop-up, even if they voted on an earlier visit: theirs starts with the next
+        // question. A vote still open pops up as usual, with the time left.
         const over = showRes || t.expired || !!p.ended;
         if (!over) this.seenOpen.add(p.id);
-        else if (!this.seenOpen.has(p.id) && mine == null) visible = false;
+        else if (!this.seenOpen.has(p.id)) visible = false;
       }
       if (!visible) { this.vs("evs.show", false); this.hitsOn(null); return; }
       const r = this.results(p);
