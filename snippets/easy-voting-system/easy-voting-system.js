@@ -198,7 +198,7 @@
       this.sent = new Map();        // VS key -> last value sent (only changes are sent)
       this.seenOpen = new Set();    // poll ids this player saw while voting was open (late joiners skip the rest)
       this.objs = {};               // kit objects found by name
-      this.local = { skipped: new Set(), dismissed: new Set(), voted: new Map(), pollSeenAt: new Map(), sa: new Map() };
+      this.local = { skipped: new Set(), dismissed: new Set(), voted: new Map(), pollSeenAt: new Map(), pollLive: new Set(), sa: new Map() };
       this.flow = null;             // survey: this player's own run through the questions in the pop-up
       this.ui = null;               // admin panel
       this.renderQueued = false;
@@ -599,10 +599,13 @@
       const now = Date.now();
       if (p.ended) return { timed: !!p.dur, left: 0, expired: true, frac: 0 };
       if (!p.dur) return { timed: false, left: Infinity, expired: false, frac: 1 };
-      // a vote seen starting live counts from when we saw it (clocks differ between devices); late joiners use endsAt
+      // a vote seen starting live counts from when we saw it (clocks differ between devices); late joiners use endsAt.
+      // A vote that arrived live always counts from then: a device whose clock ran 35 s or more ahead of the admin's
+      // saw every vote as already over, so its pop-up never showed (a player on a flat-screen PC, 2026-12-18).
       const seen = this.local.pollSeenAt.get(p.id);
       let end = p.endsAt;
-      if (seen && Math.abs(now - p.startedAt) < 5000 + p.dur * 1000) end = Math.min(p.endsAt + 1500, seen + p.dur * 1000);
+      if (seen && this.local.pollLive.has(p.id) && Math.abs(seen - p.startedAt) >= 5000) end = seen + p.dur * 1000;
+      else if (seen && Math.abs(now - p.startedAt) < 5000 + p.dur * 1000) end = Math.min(p.endsAt + 1500, seen + p.dur * 1000);
       const left = (end - now) / 1000;
       return { timed: true, left: Math.max(0, left), expired: left <= 0, frac: clamp(left / p.dur, 0, 1) };
     }
@@ -911,7 +914,12 @@
       if (this.stateReady) this.autoCloseSurvey(this.survey);
       if (this.surveyMode) { if (this.stateReady) this.surveyTick(); return; }
       const p = this.poll;
-      if (p && !this.local.pollSeenAt.has(p.id) && this.stateReady) this.local.pollSeenAt.set(p.id, Date.now() - Math.max(0, Math.min(Date.now() - p.startedAt, 1500)));
+      if (p && !this.local.pollSeenAt.has(p.id) && this.stateReady) {
+        this.local.pollSeenAt.set(p.id, Date.now() - Math.max(0, Math.min(Date.now() - p.startedAt, 1500)));
+        // a poll that turns up a while after this player's room state arrived was asked while they were here: it is
+        // timed from when it arrived, whatever this device's clock says (late joiners get the opener's end time)
+        if (p.phase === "vote" && !p.ended && this.startedAt && Date.now() - this.startedAt > 2500) this.local.pollLive.add(p.id);
+      }
       if (p && p.phase !== "closed") { this.renderHud(); if (this.ui) this.renderLive(); }
       this.autoCloseLast(p);
     }
